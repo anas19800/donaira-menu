@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>دونيرا | Donaira — قريباً في جدة</title>
+<meta name="description" content="دونيرا — الدونر الأصلي بالطابع السعودي. افتتاح قريب في جدة، حي المروة.">
+<meta property="og:title" content="دونيرا | Donaira — قريباً">
+<meta property="og:description" content="الدونر الأصلي.. بالطابع السعودي — قريباً في حي المروة، جدة">
+<meta property="og:image" content="opening.jpg">
+<meta name="theme-color" content="#f3051e">
+<link rel="icon" href="logo-red.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700;800;900&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  /* ألوان الهوية — Brandbook */
+  :root{
+    --red:#f3051e;      /* Bright Red */
+    --crimson:#c4161c;  /* Dark Red / Crimson */
+    --gold:#fdb913;     /* Warm Yellow / Gold */
+    --gray:#707070;     /* Medium Gray */
+    --charcoal:#333132; /* Dark Charcoal */
+    --cream:#faf6ee;
+    /* الخط العربي للهوية: The Year of Handicrafts — يُستخدم إن كان مثبتاً، والبديل Tajawal */
+    --ar:'The Year of Handicrafts','Tajawal',system-ui,sans-serif;
+    --en:'Outfit',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:var(--ar);background:var(--cream);color:var(--charcoal);line-height:1.7}
+  a{color:inherit;text-decoration:none}
+  .en{font-family:var(--en)}
+
+  /* Header */
+  header{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;
+    padding:12px 6vw;background:var(--charcoal)}
+  header .logo img{height:40px;display:block}
+  nav{display:flex;gap:26px}
+  nav a{color:#fff;font-weight:700;font-size:.98rem;opacity:.85;transition:.2s}
+  nav a:hover{opacity:1;color:var(--gold)}
+
+  /* Hero */
+  .hero{position:relative;overflow:hidden;background:var(--red);color:#fff;
+    display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:40px;
+    padding:70px 6vw 80px;min-height:86vh}
+  .hero::before{content:"";position:absolute;inset:0;background:url(pattern.png) center/1100px auto repeat;opacity:.09;pointer-events:none}
+  .hero > *{position:relative}
+  .soon-tag{display:inline-flex;align-items:center;gap:10px;background:var(--gold);color:var(--charcoal);
+    font-weight:800;padding:7px 20px;border-radius:999px;font-size:1rem}
+  .soon-tag .en{font-weight:800;letter-spacing:3px;font-size:.78rem}
+  .hero .brand{width:min(460px,80%);margin:26px 0 18px;display:block}
+  .hero h1{font-size:clamp(1.7rem,3.6vw,2.7rem);font-weight:800;line-height:1.4}
+  .hero h1 em{font-style:normal;color:var(--gold)}
+  .hero .sub{font-family:var(--en);letter-spacing:4px;font-size:.85rem;font-weight:500;opacity:.85;margin-top:6px}
+  .hero p.lead{font-size:1.15rem;margin:22px 0 34px;max-width:520px;opacity:.95}
+  .cta{display:flex;gap:14px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:14px 28px;border-radius:12px;font-weight:800;font-size:1.05rem;transition:transform .15s, box-shadow .15s}
+  .btn:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.18)}
+  .btn svg{width:20px;height:20px;fill:currentColor}
+  .btn-gold{background:var(--gold);color:var(--charcoal)}
+  .btn-white{background:#fff;color:var(--red)}
+  .btn-red{background:var(--red);color:#fff}
+  .poster{justify-self:center;width:min(380px,100%);border-radius:22px;overflow:hidden;
+    box-shadow:0 30px 60px rgba(0,0,0,.35);transform:rotate(-3deg)}
+  .poster img{display:block;width:100%}
+
+  /* Story */
+  .story{background:#0d1020;color:#fff;display:grid;grid-template-columns:.8fr 1.2fr;gap:50px;align-items:center}
+  .story-img img{display:block;width:min(360px,100%);margin:auto;border-radius:22px;box-shadow:0 30px 60px rgba(0,0,0,.5)}
+  .story-txt .en{color:var(--gold);letter-spacing:4px;font-weight:700;font-size:.8rem}
+  .story-txt h2{font-size:clamp(2rem,4.5vw,3.2rem);font-weight:800;margin:8px 0 14px}
+  .story-txt h2 em{font-style:normal;color:var(--red)}
+  .story-txt p{font-size:1.15rem;opacity:.9;max-width:520px;margin-bottom:28px}
+  @media (max-width:860px){.story{grid-template-columns:1fr;text-align:center}.story-txt p{margin-inline:auto}.story .cta{justify-content:center}}
+
+  /* Sections */
+  section{padding:84px 6vw}
+  .title{text-align:center;margin-bottom:46px}
+  .title .en{display:block;color:var(--red);font-weight:700;letter-spacing:4px;font-size:.8rem;margin-bottom:6px}
+  .title h2{font-size:clamp(1.9rem,4vw,2.7rem);font-weight:800;color:var(--charcoal)}
+  .title p{color:var(--gray);margin-top:8px}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px;max-width:1080px;margin:0 auto 44px}
+  .card{background:#fff;border-radius:20px;padding:34px 26px;text-align:center;border-top:6px solid var(--red);
+    box-shadow:0 12px 30px rgba(51,49,50,.08);transition:transform .2s}
+  .card:hover{transform:translateY(-6px)}
+  .card .ic{width:64px;height:64px;margin:0 auto 14px;border-radius:50%;background:var(--red);display:grid;place-items:center}
+  .card .ic svg{width:32px;height:32px;fill:#fff}
+  .card h3{font-size:1.5rem;font-weight:800;color:var(--red)}
+  .card small{display:block;font-family:var(--en);letter-spacing:3px;color:var(--gray);font-weight:500;font-size:.72rem}
+  .card p{color:var(--gray);margin-top:8px}
+  .center{text-align:center}
+
+  .location{background:var(--charcoal);color:#fff}
+  .location .title h2{color:#fff}
+  .loc{max-width:640px;margin:auto;text-align:center;background:var(--crimson);border-radius:24px;padding:44px 28px;position:relative;overflow:hidden}
+  .loc::before{content:"";position:absolute;inset:0;background:url(pattern.png) center/900px auto repeat;opacity:.08}
+  .loc > *{position:relative}
+  .loc .pin{width:66px;height:66px;margin:0 auto 10px;border-radius:50%;background:var(--gold);display:grid;place-items:center}
+  .loc .pin svg{width:34px;height:34px;fill:var(--crimson)}
+  .loc h3{font-size:1.7rem;font-weight:800}
+  .loc p{opacity:.9;margin:4px 0 26px}
+
+  footer{background:var(--red);color:#fff;text-align:center;padding:34px 6vw}
+  footer img{height:46px;margin-bottom:10px}
+  footer p{font-size:.9rem;opacity:.9}
+  footer .en{font-size:.8rem;letter-spacing:2px;opacity:.8}
+
+  @media (max-width:860px){
+    .hero{grid-template-columns:1fr;text-align:center;padding-top:50px}
+    .hero .brand{margin:24px auto 18px}
+    .hero p.lead{margin-inline:auto}
+    .cta{justify-content:center}
+    .poster{width:min(320px,90%)}
+  }
+  @media (max-width:560px){ nav{display:none} section{padding:64px 5vw} }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="#" class="logo" aria-label="دونيرا"><img src="logo-white.png" alt="دونيرا Donaira"></a>
+  <nav>
+    <a href="#menu">المنيو</a>
+    <a href="#location">موقعنا</a>
+  </nav>
+</header>
+
+<main>
+  <!-- Hero -->
+  <div class="hero">
+    <div>
+      <span class="soon-tag">الافتتاح التجريبي <span class="en" dir="ltr">17 DECEMBER 2026</span></span>
+      <img class="brand" src="logo-white.png" alt="دونيرا">
+      <h1>الدونر الأصلي.. <em>بالطابع السعودي</em></h1>
+      <div class="sub">TURKISH DONER WITH A SAUDI TOUCH</div>
+      <p class="lead">ترقّبوا… الافتتاح التجريبي لدونيرا يوم <b style="color:var(--gold)">الخميس 17 ديسمبر 2026</b> في حي المروة، جدة.</p>
+      <div class="cta">
+        <a class="btn btn-gold" href="https://branches.raha-tech.net/?branchid=9c4bb9a7-3920-471a-8a87-3b47af634b61" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24"><path d="M4 3h13a3 3 0 0 1 3 3v15H7a3 3 0 0 1-3-3V3zm4 4v2h8V7H8zm0 4v2h8v-2H8zm0 4v2h5v-2H8z"/></svg>
+          تصفّح المنيو
+        </a>
+        <a class="btn btn-white" href="https://maps.app.goo.gl/uNrYPduT66f6bjc18" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+          موقعنا على الخريطة
+        </a>
+      </div>
+    </div>
+    <div class="poster"><img src="opening.jpg" alt="الافتتاح التجريبي لدونيرا — 17 ديسمبر"></div>
+  </div>
+
+  <!-- Story -->
+  <section class="story">
+    <div class="story-img"><img src="rocket.jpg" alt="شاورما من حول العالم"></div>
+    <div class="story-txt">
+      <span class="en">FROM AROUND THE WORLD</span>
+      <h2>شاورما <em>من حول العالم</em></h2>
+      <p>في دونيرا نجمع لك أشهر نكهات الشاورما والدونر من حول العالم، ونقدّمها بالطابع السعودي الذي تحبه.</p>
+      <div class="cta">
+        <a class="btn btn-gold" href="https://branches.raha-tech.net/?branchid=9c4bb9a7-3920-471a-8a87-3b47af634b61" target="_blank" rel="noopener">تصفّح المنيو</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Menu -->
+  <section id="menu">
+    <div class="title">
+      <span class="en">OUR MENU</span>
+      <h2>ماذا نقدّم</h2>
+      <p>أصناف محضّرة يومياً بتتبيلة دونيرا الخاصة</p>
+    </div>
+    <div class="cards">
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M7 2h10l-1 3H8L7 2zm1 5h8l-1.2 14.2a1 1 0 0 1-1 .8h-3.6a1 1 0 0 1-1-.8L8 7z"/></svg></div>
+        <h3>دونر وشاورما</h3><small>DONER</small>
+        <p>الدونر الأصلي بلمسة سعودية</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 10a9 6 0 0 1 18 0H3zm-1 2h20v2H2v-2zm1 4h18a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/></svg></div>
+        <h3>برجر</h3><small>BURGER</small>
+        <p>برجر طازج بصوصات مميزة</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M15.5 2a6.5 6.5 0 0 1 1.9 12.7l-3.3 3.3.9.9a2 2 0 1 1-2.8 2.8l-.7-.7-.7.7a2 2 0 1 1-2.8-2.8l.9-.9a2 2 0 0 1 2.4-.3l2.8-2.8A6.5 6.5 0 0 1 15.5 2z"/></svg></div>
+        <h3>بروستد</h3><small>BROASTED</small>
+        <p>مقرمش من الخارج وطري من الداخل</p>
+      </div>
+    </div>
+    <div class="center">
+      <a class="btn btn-red" href="https://branches.raha-tech.net/?branchid=9c4bb9a7-3920-471a-8a87-3b47af634b61" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24"><path d="M4 3h13a3 3 0 0 1 3 3v15H7a3 3 0 0 1-3-3V3zm4 4v2h8V7H8zm0 4v2h8v-2H8zm0 4v2h5v-2H8z"/></svg>
+        المنيو الكامل
+      </a>
+    </div>
+  </section>
+
+  <!-- Location -->
+  <section class="location" id="location">
+    <div class="title"><span class="en" style="color:var(--gold)">FIND US</span><h2>موقعنا</h2></div>
+    <div class="loc">
+      <div class="pin"><svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></div>
+      <h3>جدة — حي المروة</h3>
+      <p>طريق الأمير ماجد الفرعي</p>
+      <a class="btn btn-gold" href="https://maps.app.goo.gl/uNrYPduT66f6bjc18" target="_blank" rel="noopener">افتح في خرائط Google</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <img src="logo-white.png" alt="دونيرا"><br>
+  <p>© <span id="y"></span> دونيرا — جميع الحقوق محفوظة</p>
+  <p class="en">www.donaira.com</p>
+</footer>
+
+<script>document.getElementById('y').textContent=new Date().getFullYear();</script>
+</body>
+</html>
