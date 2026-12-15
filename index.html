@@ -58,6 +58,7 @@
   .btn{display:inline-flex;align-items:center;gap:10px;padding:14px 28px;border-radius:12px;font-weight:800;font-size:1.05rem;transition:transform .15s, box-shadow .15s}
   .btn:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.18)}
   .btn svg{width:20px;height:20px;fill:currentColor}
+  a.btn[aria-disabled="true"]{opacity:.55;cursor:not-allowed;pointer-events:none;filter:grayscale(.3)}
   .btn-gold{background:var(--gold);color:var(--charcoal)}
   .btn-white{background:#fff;color:var(--red)}
   .btn-red{background:var(--red);color:#fff}
@@ -137,9 +138,9 @@
       <div class="sub">TURKISH DONER WITH A SAUDI TOUCH</div>
       <p class="lead">ترقّبوا… الافتتاح التجريبي لدونيرا يوم <b style="color:var(--gold)">الخميس 17 ديسمبر 2026</b> في حي المروة، جدة.</p>
       <div class="cta">
-        <a class="btn btn-gold" href="https://branches.raha-tech.net/?branchid=9c4bb9a7-3920-471a-8a87-3b47af634b61" target="_blank" rel="noopener">
+        <a class="btn btn-gold" aria-disabled="true" tabindex="-1" title="المنيو قريباً">
           <svg viewBox="0 0 24 24"><path d="M4 3h13a3 3 0 0 1 3 3v15H7a3 3 0 0 1-3-3V3zm4 4v2h8V7H8zm0 4v2h8v-2H8zm0 4v2h5v-2H8z"/></svg>
-          تصفّح المنيو
+          المنيو قريباً
         </a>
         <a class="btn btn-white" href="https://maps.app.goo.gl/uNrYPduT66f6bjc18" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
@@ -158,7 +159,7 @@
       <h2>شاورما <em>من حول العالم</em></h2>
       <p>في دونيرا نجمع لك أشهر نكهات الشاورما والدونر من حول العالم، ونقدّمها بالطابع السعودي الذي تحبه.</p>
       <div class="cta">
-        <a class="btn btn-gold" href="https://branches.raha-tech.net/?branchid=9c4bb9a7-3920-471a-8a87-3b47af634b61" target="_blank" rel="noopener">تصفّح المنيو</a>
+        <a class="btn btn-gold" aria-disabled="true" tabindex="-1" title="المنيو قريباً">المنيو قريباً</a>
       </div>
     </div>
   </section>
@@ -188,9 +189,9 @@
       </div>
     </div>
     <div class="center">
-      <a class="btn btn-red" href="https://branches.raha-tech.net/?branchid=9c4bb9a7-3920-471a-8a87-3b47af634b61" target="_blank" rel="noopener">
+      <a class="btn btn-red" aria-disabled="true" tabindex="-1" title="المنيو قريباً">
         <svg viewBox="0 0 24 24"><path d="M4 3h13a3 3 0 0 1 3 3v15H7a3 3 0 0 1-3-3V3zm4 4v2h8V7H8zm0 4v2h8v-2H8zm0 4v2h5v-2H8z"/></svg>
-        المنيو الكامل
+        المنيو قريباً
       </a>
     </div>
   </section>
