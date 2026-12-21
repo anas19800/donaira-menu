@@ -28,7 +28,7 @@
 		# Keep referrer data off of HTTP connections
 		Referrer-Policy "strict-origin-when-cross-origin"
 		# Enable strict Content Security Policy
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: https: *; style-src 'self' 'unsafe-inline' https: *; script-src 'self' 'unsafe-inline' https: *; font-src 'self' data: https: *; connect-src 'self' https: *; media-src 'self' https: *; object-src 'none'; frame-src 'self' https: *;"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https: *; style-src 'self' 'unsafe-inline' https: *; script-src 'self' 'unsafe-inline' https: *; font-src 'self' data: https: *; connect-src 'self' https: *; media-src 'self' blob: https: *; object-src 'none'; frame-src 'self' https: *;"
 		# Remove Server header
 		-Server
 	}
@@ -36,6 +36,18 @@
 	# Sales dashboard (password protected) served by the donaira-sales service
 	@dashboard path /dashboard /dashboard/*
 	reverse_proxy @dashboard https://donaira-sales.up.railway.app {
+		header_up Host {upstream_hostport}
+	}
+
+	# Screens content-request form, served in place from the signage platform so the address
+	# stays www.donaira.com/Screen. The form is protected there by a team code.
+	# (blob: in img-src/media-src above is for its upload previews.)
+	# If the platform address changes, update it here.
+	@screen path /Screen /Screen/ /screen /screen/
+	rewrite @screen /r/donaira
+
+	@signage path /r/* /api/req/* /quality.js
+	reverse_proxy @signage https://app-production-4bdbc8e1.up.railway.app {
 		header_up Host {upstream_hostport}
 	}
 
