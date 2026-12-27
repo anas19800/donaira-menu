@@ -125,7 +125,7 @@ module.exports = function club(DIR, cleanPhone) {
     logout(m, t) { m.tokens = m.tokens.filter((x) => x !== sha(t)); commit(); },
     byToken(t) { const h = typeof t === 'string' && t ? sha(t) : null; return (h && db.members.find((m) => m.tokens.includes(h))) || null; },
     find(q) {
-      const c = String(q ?? '').trim().toUpperCase().replace(/^DNR:/, ''); const p = cleanPhone(q);
+      const c = String(q ?? '').trim().toUpperCase().replace(/^DNR:/, '').replace(/^.*\/CASHIER#/, ''); const p = cleanPhone(q);
       const m = db.members.find((x) => x.code === c) || (p && db.members.find((x) => x.phone === p));
       if (!m) throw new Bad(404, 'ما لقينا جوازًا بهذا الكود أو الرقم'); return m;
     },
