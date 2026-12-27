@@ -141,14 +141,25 @@ async function ring(o) {
 /* ---------- الحماية ---------- */
 const hits = new Map();
 function limited(key, max, ms) {
+  if (hits.size > 50000 && !hits.has(key)) return true;
   const now = Date.now(); const h = (hits.get(key) || []).filter((t) => now - t < ms);
   if (h.length >= max) { hits.set(key, h); return true; }
   h.push(now); hits.set(key, h); return false;
 }
-setInterval(() => { const n = Date.now(); for (const [k, h] of hits) if (n - h[h.length - 1] > 15 * 60e3) hits.delete(k); }, 60e3).unref();
+setInterval(() => { const n = Date.now(); for (const [k, h] of hits) if (n - h[h.length - 1] > 3600e3) hits.delete(k); }, 60e3).unref();
 const ipOf = (q) => (PROD && String(q.headers['x-forwarded-for'] || '').split(',')[0].trim()) || q.socket.remoteAddress;
 const sign = (v) => crypto.createHmac('sha256', SECRET).update(v).digest('base64url');
 const same = (a, b) => { const x = crypto.createHash('sha256').update(a).digest(), y = crypto.createHash('sha256').update(b).digest(); return crypto.timingSafeEqual(x, y); };
+// تخمين الرموز: العنوان قابل للتزوير، فالحد الحقيقي عام على كل الأجهزة. والجهاز الذي سبق دخوله له حده الخاص حتى لا يقفله مهاجم
+const fails = new Map(), DAY = 864e5;
+const devSig = (kind, id) => sign(`dev|${kind}|${id}|${kind === 'admin' ? ADMIN : PIN}`);
+function guard(kind, q) {
+  const m = new RegExp(`(?:^|;\\s*)ring_dev_${kind}=([\\w-]{36})\\.([\\w-]+)`).exec(q.headers.cookie || ''), known = m && same(m[2], devSig(kind, m[1])) ? m[1] : null;
+  const key = kind + '|' + (known || 'new'), now = Date.now(), t = (fails.get(key) || []).filter((x) => now - x < DAY); fails.set(key, t);
+  const recent = t.filter((x) => now - x < 5 * 60e3).length;
+  return { blocked: known ? recent >= 6 || t.length >= 40 : recent >= 20 || t.length >= 100 || limited(kind + ipOf(q), 6, 5 * 60e3), fail: () => t.push(now),
+    cookie: () => { const id = known || crypto.randomUUID(); return `ring_dev_${kind}=${id}.${devSig(kind, id)}; Path=${BASE}; Max-Age=34560000; HttpOnly; SameSite=Strict${PROD ? '; Secure' : ''}`; } };
+}
 function isStaff(q) {
   if (!PIN_OK) return false;
   const m = /(?:^|;\s*)ring_staff=(\d+)\.([\w-]+)/.exec(q.headers.cookie || '');
@@ -170,8 +181,8 @@ async function clubRoutes(q, res, p, u) {
     // كوكي من الخادم، لأن سفاري يمسح تخزين الصفحات التي لا تُزار لأيام
     const keep = (t) => res.setHeader('set-cookie', `dnr_club=${t}; Path=${BASE}; Max-Age=${t ? 34560000 : 0}; HttpOnly; SameSite=Strict${PROD ? '; Secure' : ''}`);
     if (GET && p === '/api/club/info') return send(club.publicInfo());
-    if (p === '/api/club/join') { need(!limited('cj' + ipOf(q), 15, 10 * 60e3), 429, 'محاولات كثيرة، انتظر قليلًا'); const r = club.join(await body()); keep(r.token); return send(r); }
-    if (p === '/api/club/login') { need(!limited('cl' + ipOf(q), 30, 15 * 60e3), 429, 'محاولات كثيرة، انتظر قليلًا'); const r = club.login(await body()); keep(r.token); return send(r); }
+    if (p === '/api/club/join') { need(!limited('cj' + ipOf(q), 15, 10 * 60e3) && !limited('cj-all', 400, 3600e3), 429, 'محاولات كثيرة، انتظر قليلًا'); const r = club.join(await body()); keep(r.token); return send(r); }
+    if (p === '/api/club/login') { need(!limited('cl' + ipOf(q), 30, 15 * 60e3) && !limited('cl-all', 600, 15 * 60e3), 429, 'محاولات كثيرة، انتظر قليلًا'); const r = club.login(await body()); keep(r.token); return send(r); }
     need(!limited('cm' + ipOf(q), 240, 60e3), 429, 'محاولات كثيرة، انتظر دقيقة');
     const mine = [q.headers['x-member'], /(?:^|;\s*)dnr_club=([\w-]+)/.exec(q.headers.cookie || '')?.[1]].filter(Boolean), tok = mine.find((t) => club.byToken(t));
     const m = tok && club.byToken(tok); need(m, 401, 'الجواز غير موجود على هذا الجوال');
@@ -184,6 +195,7 @@ async function clubRoutes(q, res, p, u) {
     need(isStaff(q), 401, 'سجّل الدخول'); const b = await body(), by = 'الكاشير';
     if (p === '/api/cashier/register') return send(club.view(club.register(b), true));
     const m = club.find(b.q);
+    if (p === '/api/cashier/find' && !cleanPhone(b.q)) club.verify(m); // مُسح الكود من جوال الزبون
     if (p === '/api/cashier/find') return send(club.view(m, true));
     if (p === '/api/cashier/recover') return send({ url: `https://www.donaira.com${BASE}/club#t=${club.recover(m)}` });
     const act = { '/api/cashier/stamp': () => club.stamp(m, b.key, by), '/api/cashier/reward': () => club.useReward(m, b.id, by), '/api/cashier/sell': () => club.sell(m, b.key, b.invoice, by), '/api/cashier/use': () => club.useSub(m, b.id, by), '/api/cashier/undo': () => club.undo(m) }[p];
@@ -191,15 +203,15 @@ async function clubRoutes(q, res, p, u) {
   }
   if (p === '/api/admin/login') {
     const b = await body(); need(ADMIN_OK, 503, 'رمز الإدارة ADMIN_PIN لم يُضبط بعد على Railway');
-    need(!limited('a' + ipOf(q), 6, 5 * 60e3) && !limited('a-all', 20, 5 * 60e3), 429, 'محاولات كثيرة، انتظر 5 دقائق');
-    need(same(String(b.pin ?? ''), ADMIN), 401, 'الرمز غير صحيح');
-    const exp = String(Date.now() + 12 * 36e5); json(res, 200, { ok: true }, { 'set-cookie': `ring_admin=${exp}.${adminSig(exp)}; Path=${BASE}; Max-Age=43200; HttpOnly; SameSite=Strict${PROD ? '; Secure' : ''}` }); return true;
+    const g = guard('admin', q); need(!g.blocked, 429, 'محاولات كثيرة، انتظر 5 دقائق');
+    if (!same(String(b.pin ?? ''), ADMIN)) { g.fail(); need(false, 401, 'الرمز غير صحيح'); }
+    const exp = String(Date.now() + 12 * 36e5); json(res, 200, { ok: true }, { 'set-cookie': [`ring_admin=${exp}.${adminSig(exp)}; Path=${BASE}; Max-Age=43200; HttpOnly; SameSite=Strict${PROD ? '; Secure' : ''}`, g.cookie()] }); return true;
   }
   if (p.startsWith('/api/admin/')) {
     need(isAdmin(q), 401, 'سجّل الدخول');
     const all = () => ({ settings: club.S(), stats: club.stats(), keys: club.keys(), whatsapp: wa.on });
     if (GET && p === '/api/admin/all') return send(all());
-    if (GET && p === '/api/admin/people') return send({ people: club.people(), stats: club.stats() });
+    if (GET && p === '/api/admin/people') return send({ people: club.people(), stats: club.stats(), sales: club.sales() });
     if (GET && p === '/api/admin/people.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="donaira-customers.csv"', 'cache-control': 'no-store' }); res.end(club.peopleCsv()); return true; }
     if (GET && p === '/api/admin/ledger.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="donaira-club.csv"', 'cache-control': 'no-store' }); res.end(club.csv()); return true; }
     const b = await body();
@@ -271,6 +283,7 @@ const server = http.createServer(async (q, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('referrer-policy', 'no-referrer');
   res.setHeader('x-frame-options', 'DENY');
+  res.setHeader('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
   try {
     const u = new URL(q.url, 'http://x');
     if (u.pathname === '/healthz') return json(res, 200, { ok: true });
@@ -324,6 +337,7 @@ const server = http.createServer(async (q, res) => {
       if (limited('j' + ipOf(q), 120, 60e3)) return json(res, 429, { error: 'محاولات كثيرة، انتظر دقيقة' });
       const no = String(b.no ?? '').replace(/^0+(?=\d)/, '');
       if (!/^\d{1,6}$/.test(no)) return json(res, 400, { error: 'اكتب رقم الطلب من الفاتورة' });
+      if (orders.size >= 3000 && !active(no)) return json(res, 503, { error: 'الخدمة مزدحمة، راجع الكاونتر' });
       const o = openOrder(no);
       if (o.devices.length >= 5) return json(res, 409, { error: 'هذا الطلب مفعّل على 5 جوالات' });
       const d = { id: crypto.randomUUID(), sub: null, ackRing: 0, coming: false };
@@ -349,10 +363,10 @@ const server = http.createServer(async (q, res) => {
     }
     if (p === '/api/staff/login') {
       if (!PIN_OK) return json(res, 503, { error: 'رمز الموظفين لم يُضبط بعد على Railway' });
-      if (limited('l' + ipOf(q), 6, 5 * 60e3) || limited('l-all', 40, 5 * 60e3)) return json(res, 429, { error: 'محاولات كثيرة، انتظر 5 دقائق' });
-      if (!same(String(b.pin ?? ''), PIN)) return json(res, 401, { error: 'الرمز غير صحيح' });
+      const g = guard('staff', q); if (g.blocked) return json(res, 429, { error: 'محاولات كثيرة، انتظر 5 دقائق' });
+      if (!same(String(b.pin ?? ''), PIN)) { g.fail(); return json(res, 401, { error: 'الرمز غير صحيح' }); }
       const exp = String(Date.now() + 30 * 86400e3);
-      return json(res, 200, { ok: true }, { 'set-cookie': `ring_staff=${exp}.${sign(exp)}; Path=${BASE}; Max-Age=2592000; HttpOnly; SameSite=Strict${PROD ? '; Secure' : ''}` });
+      return json(res, 200, { ok: true }, { 'set-cookie': [`ring_staff=${exp}.${sign(exp)}; Path=${BASE}; Max-Age=2592000; HttpOnly; SameSite=Strict${PROD ? '; Secure' : ''}`, g.cookie()] });
     }
     if (p.startsWith('/api/staff/')) {
       if (!isStaff(q)) return json(res, 401, { error: 'سجّل الدخول' });

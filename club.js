@@ -47,7 +47,7 @@ module.exports = function club(DIR, cleanPhone) {
     rewards: liveRewards(m).map((r) => ({ id: r.id, name: r.name, exp: r.exp })),
     subs: liveSubs(m).map((s) => ({ id: s.id, name: s.name, item: s.item, left: s.total - s.used, total: s.total, exp: s.exp, today: Math.max(0, s.perDay - uses(m, s.id)) })),
     history: db.ledger.filter((l) => l.m === m.id && !l.undone).slice(-15).reverse().map((l) => ({ t: l.t, text: l.text, ...(staff ? { id: l.id, by: l.by } : {}) })),
-    ...(staff ? { phone: m.phone, plans: S().plans.filter((p) => p.on).map(({ key, name, count, price, days }) => ({ key, name, count, price, days })), undo: undoable(m)?.id || null } : { hasPin: !!m.pin, plans: S().plans.filter((p) => p.on).map(({ name, item, count, price, days, perDay }) => ({ name, item, count, price, days, perDay })) }),
+    ...(staff ? { phone: m.phone, plans: S().plans.filter((p) => p.on).map(({ key, name, count, price, days }) => ({ key, name, count, price, days })), undo: undoable(m)?.id || null, verified: !!m.verified, hasPin: !!m.pin } : { hasPin: !!m.pin, plans: S().plans.filter((p) => p.on).map(({ name, item, count, price, days, perDay }) => ({ name, item, count, price, days, perDay })) }),
   });
   const uses = (m, sid) => db.ledger.filter((l) => l.m === m.id && l.type === 'use' && l.sid === sid && !l.undone && bizDay(l.t) === bizDay()).length;
   function undoable(m) { const l = db.ledger.findLast((x) => x.m === m.id && !x.undone); return l?.before && l.by !== ADMIN && Date.now() - l.t < 10 * 60e3 ? l : null; }
@@ -81,7 +81,7 @@ module.exports = function club(DIR, cleanPhone) {
       if (consent !== true) throw new Bad(400, 'خذ موافقة الزبون على حفظ اسمه ورقمه');
       if (db.members.some((m) => m.phone === phone)) throw new Bad(409, 'الرقم مسجل من قبل');
       let code; do code = Array.from({ length: 6 }, () => CODE[crypto.randomInt(CODE.length)]).join(''); while (db.members.some((m) => m.code === code));
-      const m = { id: crypto.randomUUID(), code, name, phone, tokens: [], marketing: false, createdAt: Date.now(), round: 1, stamps: {}, rewards: [], subs: [] };
+      const m = { id: crypto.randomUUID(), code, name, phone, tokens: [], verified: true, marketing: false, createdAt: Date.now(), round: 1, stamps: {}, rewards: [], subs: [] };
       db.members.push(m); commit(); return m;
     },
     people() {
@@ -114,11 +114,11 @@ module.exports = function club(DIR, cleanPhone) {
     },
     login({ phone, pin }) {
       phone = cleanPhone(phone); if (!phone) throw new Bad(400, 'اكتب رقم جوال صحيح، مثل 05xxxxxxxx');
-      const now = Date.now(), t = (tries.get(phone) || []).filter((x) => now - x < 15 * 60e3);
-      if (t.length >= 5) throw new Bad(429, 'محاولات كثيرة. انتظر 15 دقيقة أو راجع الكاشير');
-      const m = db.members.find((x) => x.phone === phone);
+      const now = Date.now(), t = (tries.get(phone) || []).filter((x) => now - x < DAY), m = db.members.find((x) => x.phone === phone);
+      if (t.length >= 10) throw new Bad(429, 'أقفلنا الدخول بهذا الرقم 24 ساعة. راجع الكاشير ليفتحه لك');
+      if (t.filter((x) => now - x < 15 * 60e3).length >= 5) throw new Bad(429, 'محاولات كثيرة. انتظر 15 دقيقة أو راجع الكاشير');
       const h = Buffer.from(pinHash(latin(pin), m?.pin?.salt || 'x'), 'hex'), ok = m?.pin && crypto.timingSafeEqual(h, Buffer.from(m.pin.hash, 'hex'));
-      if (!ok) { if (tries.size > 5000) tries.clear(); tries.set(phone, [...t, now]); throw new Bad(401, 'الرقم أو الرمز السري غير صحيح. نسيته؟ راجع الكاشير'); }
+      if (!ok) { if (tries.size > 5000) for (const k of tries.keys()) if (!db.members.some((x) => x.phone === k)) tries.delete(k); /* لا نمسح أقفال الزبائن */ tries.set(phone, [...t, now]); throw new Bad(401, 'الرقم أو الرمز السري غير صحيح. نسيته؟ راجع الكاشير'); }
       tries.delete(phone); const token = issue(m); commit(); return { token, member: view(m) };
     },
     changePin(m, pin) { setPin(m, pin); commit(); },
@@ -129,7 +129,9 @@ module.exports = function club(DIR, cleanPhone) {
       const m = db.members.find((x) => x.code === c) || (p && db.members.find((x) => x.phone === p));
       if (!m) throw new Bad(404, 'ما لقينا جوازًا بهذا الكود أو الرقم'); return m;
     },
-    recover(m) { m.tokens = []; delete m.pin; tries.delete(m.phone); const token = issue(m); commit(); return token; },
+    // من سجّل برقم غيره لا يملك إثباتاً: لا بيع قبل أن يُمسح الكود من جوال الزبون أو يُستعاد أمام الكاشير
+    verify(m) { if (!m.verified) { m.verified = true; commit(); } },
+    recover(m) { m.verified = true; m.tokens = []; delete m.pin; tries.delete(m.phone); const token = issue(m); commit(); return token; },
     remove(m) {
       if (liveSubs(m).length || liveRewards(m).length) throw new Bad(409, 'عندك رصيد أو مكافأة. استخدمها أولًا أو راجع الكاشير');
       db.members = db.members.filter((x) => x !== m); for (const l of db.ledger) if (l.m === m.id) delete l.before; commit();
@@ -165,6 +167,7 @@ module.exports = function club(DIR, cleanPhone) {
     sell(m, key, invoice, by, ext) {
       if (ext && db.ledger.some((l) => l.ext === ext && l.by === by)) return op(m, 'sell', by, '', { ext }, () => {});
       const p = S().plans.find((x) => x.key === key && x.on); if (!p) throw new Bad(403, 'هذا الاشتراك غير مفعّل');
+      if (!m.verified) throw new Bad(409, 'امسح الكود من جوال الزبون أولًا، أو افتح له الجواز بكود الاستعادة');
       invoice = String(invoice ?? '').trim().slice(0, 40); if (!invoice) throw new Bad(400, 'اكتب رقم فاتورة الاشتراك');
       if (db.ledger.some((l) => l.type === 'sell' && l.invoice === invoice && !l.undone)) throw new Bad(409, 'رقم الفاتورة مستخدم لاشتراك آخر');
       const sid = crypto.randomUUID();
@@ -197,6 +200,10 @@ module.exports = function club(DIR, cleanPhone) {
       };
       for (const L of [next.passport.stamps, next.plans]) if (new Set(L.map((x) => x.key)).size !== L.length) throw new Bad(400, 'عنصر مكرر');
       db.settings = next; commit(); return old && next;
+    },
+    sales() {
+      const who = new Map(db.members.map((m) => [m.id, m]));
+      return db.ledger.filter((l) => l.type === 'sell').slice(-100).reverse().map((l) => { const m = who.get(l.m); return { t: l.t, name: m?.name || 'محذوف', code: m?.code || null, invoice: l.invoice, price: l.price, by: l.by, state: l.undone ? 'undone' : m?.subs.find((s) => s.id === l.sid)?.cancelled ? 'cancelled' : 'ok' }; });
     },
     stats() {
       const L = db.ledger.filter((l) => !l.undone), subs = db.members.flatMap((m) => liveSubs(m));
