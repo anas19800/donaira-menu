@@ -39,6 +39,12 @@
 		header_up Host {upstream_hostport}
 	}
 
+	# "Order ready" ring page (customers: /ring, staff: /ring/staff) served by the donaira-ring service
+	@ring path /ring /ring/*
+	reverse_proxy @ring https://donaira-ring-production.up.railway.app {
+		header_up Host {upstream_hostport}
+	}
+
 	# Screens content-request form, served in place from the signage platform so the address
 	# stays www.donaira.com/Screen. The form is protected there by a team code.
 	# (blob: in img-src/media-src above is for its upload previews.)
