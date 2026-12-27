@@ -29,9 +29,9 @@ async function post(u,b){try{const r=await fetch('api/staff/'+u,{method:'POST',h
 const login=()=>{es?.close();$('app').hidden=true;$('login').hidden=false;$('pin').focus()};
 function state(o){const w=o.readyAt?Date.now()-o.readyAt:0;
  if(o.status==='done')return['done','تم الاستلام'];
- if(o.status==='waiting')return['',!o.devices?'بدون جوال، ناده بصوت':o.push?'الرنين مفعّل':o.phones.length?'ينتظر واتساب':o.open?'الصفحة مفتوحة عنده':'الصفحة مغلقة، قد لا يرن'];
+ if(o.status==='waiting')return['',!o.devices?'بدون جوال، ناده بصوت':o.push?'الرنين مفعّل':o.auto?'واتساب تلقائي مفعّل':o.phones.length?'ينتظر واتساب':o.open?'الصفحة مفتوحة عنده':'الصفحة مغلقة، قد لا يرن'];
  if(o.coming)return['ready','الزبون جاي'];if(o.delivered)return['ready','وصله التنبيه'];
- if(o.wa)return['ready','فتحنا واتساب، تأكد إنك أرسلت'];if(o.phones.length&&!o.push)return['ready call','أرسل له واتساب'];
+ if(o.wa)return['ready','فتحنا واتساب، تأكد إنك أرسلت'];if(o.phones.length&&!o.push)return['ready call','أرسل له واتساب'];if(o.auto&&w<30000)return['ready','أرسلنا له واتساب'];
  if(!o.devices||w>15000)return['ready call','ناده بصوت'];return['ready','نرسل التنبيه…']}
 function btn(t,c,f){const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=async()=>{b.disabled=true;await f();b.disabled=false};return b}
 // يفتح محادثة الزبون والرسالة مكتوبة، ويبقى على الموظف زر الإرسال

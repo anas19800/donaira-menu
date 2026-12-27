@@ -14,3 +14,9 @@
 | DATA_DIR | مسار Volume، مثل /data. فيه الطلبات ومفاتيح الإشعارات |
 
 التجربة: `npm test`. الطلبات تُحذف بعد 12 ساعة، ورقم الجوال اختياري (لتنبيه واتساب) ويُحذف عند الاستلام.
+
+## واتساب التلقائي (رسمي، اختياري)
+بدون هذه المتغيرات يبقى واتساب يدويًا (الموظف يضغط إرسال). تُضبط الخمسة معًا على Railway:
+`WA_TOKEN` · `WA_PHONE_ID` · `WA_NUMBER` (مثل 9665xxxxxxxx) · `WA_APP_SECRET` · `WA_VERIFY_TOKEN` (كلمة تختارها)
+
+عنوان الـ Webhook في Meta: `https://www.donaira.com/ring/api/wa/webhook` والاشتراك في حقل `messages`.
