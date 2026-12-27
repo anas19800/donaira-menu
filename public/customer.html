@@ -23,7 +23,7 @@ button:disabled{opacity:.6}:focus-visible{outline:4px solid #fff;outline-offset:
 </style></head><body>
 <header><img src="icon.svg" alt="">دونيرا</header>
 <main>
-<form id="join"><h1>تمشّى، وجوالك يرن أول ما يجهز طلبك</h1><label for="no">رقم الطلب من الفاتورة</label>
+<form id="join"><h1 id="h">تمشّى، وجوالك يرن أول ما يجهز طلبك</h1><label for="no" id="lb">رقم الطلب من الفاتورة</label>
 <input id="no" inputmode="numeric" autocomplete="off" maxlength="6" required><button id="go">فعّل الرنين</button><p class="err" id="err" role="alert"></p></form>
 <section id="wait" hidden class="c"><p style="margin:0">طلبك رقم</p><div class="no" data-no></div><h1>نجهزه لك الآن</h1><p class="tip" id="tip"></p><button id="test" class="link">جرّب صوت الرنين</button></section>
 <section id="rdy" hidden class="c" aria-live="assertive"><p style="margin:0">طلبك رقم</p><div class="no" data-no id="big"></div><h1>جاهز! تفضل عند الكاونتر</h1><button id="coming">أنا جاي</button></section>
@@ -33,7 +33,7 @@ button:disabled{opacity:.6}:focus-visible{outline:4px solid #fff;outline-offset:
 const $=i=>document.getElementById(i),KEY='donaira_ring';
 const store={get(){try{return localStorage.getItem(KEY)}catch{return null}},set(v){try{v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch{}}};
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'تعذر الاتصال، حاول مرة ثانية'),{shown:1});return j};
-let device=null,es=null,ctx=null,loop=null,lock=null,last=0,cur=null,pushOn=false;
+let device=null,es=null,ctx=null,loop=null,lock=null,last=0,cur=null,pushOn=false,scanned=(new URLSearchParams(location.search).get('n')||'').replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,6);
 const show=id=>{for(const s of['join','wait','rdy','done'])$(s).hidden=s!==id;document.body.classList.toggle('ready',id==='rdy')};
 function audio(){try{ctx??=new(window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch{}}
 function chime(){if(!ctx)return;const t=ctx.currentTime;[880,1175,1568,1175].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+i*.18);g.gain.exponentialRampToValueAtTime(.7,t+i*.18+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.18+.3);o.connect(g).connect(ctx.destination);o.start(t+i*.18);o.stop(t+i*.18+.32)})}
@@ -42,11 +42,12 @@ function startRing(){stopRing();let n=0;const f=()=>{chime();navigator.vibrate?.
 async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&device){if(cur?.status==='waiting')awake();if(ctx?.state!=='running')ctx?.resume();if(!es||es.readyState===2)live()}});
 function tip(){$('tip').textContent=pushOn?'الرنين مفعّل. تقدر تقفل الجوال وتتمشى.':'خلّ هذه الصفحة مفتوحة والصوت مرفوع، ونبقي الشاشة مضاءة لك.'}
-function render(s){cur=s;pushOn=s.push;document.querySelectorAll('[data-no]').forEach(e=>e.textContent=s.no);$('review').href=s.reviewUrl;tip();
+const prefill=()=>{if(scanned){$('no').value=scanned;$('lb').textContent='طلبك رقم';scanned=''}};
+function render(s){if(scanned){if(s.no!==scanned||s.status==='done')return reset();scanned=''}cur=s;pushOn=s.push;document.querySelectorAll('[data-no]').forEach(e=>e.textContent=s.no);$('review').href=s.reviewUrl;tip();
  if(s.status==='waiting'){last=0;show('wait')}
  else if(s.status==='ready'){show('rdy');if(s.rings>last){last=s.rings;if(!s.coming){startRing();post('api/ack',{device,ring:s.rings}).catch(()=>{})}}$('coming').disabled=s.coming;$('coming').textContent=s.coming?'وصلهم إنك جاي':'أنا جاي'}
  else{stopRing();lock?.release?.().catch(()=>{});show('done')}}
-function reset(){es?.close();es=null;stopRing();device=null;cur=null;last=0;store.set(null);history.replaceState(null,'',location.pathname);$('no').value='';$('err').textContent='';show('join')}
+function reset(){es?.close();es=null;stopRing();device=null;cur=null;last=0;store.set(null);history.replaceState(null,'',location.pathname);$('no').value='';$('lb').textContent='رقم الطلب من الفاتورة';$('err').textContent='';prefill();show('join')}
 function live(){es?.close();es=new EventSource('api/live?d='+encodeURIComponent(device));es.onmessage=e=>render(JSON.parse(e.data));es.onerror=()=>{if(es.readyState===2){if(!cur)reset();else setTimeout(()=>device&&live(),4000)}}}
 const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 async function subscribe(perm){try{if(await perm!=='granted'||!('PushManager'in window))return;const{vapid}=await(await fetch('api/config')).json();await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
@@ -60,5 +61,6 @@ $('join').onsubmit=async e=>{e.preventDefault();audio();awake();$('go').disabled
 $('test').onclick=()=>{audio();chime();navigator.vibrate?.(400)};
 $('coming').onclick=()=>{stopRing();$('coming').disabled=true;post('api/coming',{device}).catch(()=>{$('coming').disabled=false})};
 $('again').onclick=reset;document.addEventListener('pointerdown',()=>{if(cur)audio()});
-device=location.hash.slice(1)||store.get();if(device){store.set(device);history.replaceState(null,'',location.pathname);live()}
+device=location.hash.slice(1)||store.get();if(device){store.set(device);live()}else prefill();
+history.replaceState(null,'',location.pathname);
 </script></body></html>

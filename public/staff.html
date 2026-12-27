@@ -16,11 +16,13 @@ input{width:150px;text-align:center;color:#2a0a10;background:#fff}button{backgro
 .s{font-weight:600;min-height:26px}.b{display:flex;gap:8px}.b button{flex:1}.x{flex:0 0 auto!important}
 #empty{padding:60px 20px;text-align:center;color:var(--mut)}#login{max-width:340px;margin:16vh auto;padding:20px;text-align:center}#login input,#login button{width:100%;margin-top:12px}
 #msg{padding:10px 18px;background:var(--yel);color:#2a0a10;font-weight:700}
+#qr{border:0;border-radius:24px;padding:22px;text-align:center;color:#2a0a10;width:min(92vw,440px)}#qr::backdrop{background:#000c}#qr svg{width:100%;height:auto;display:block}#qr b{font-size:54px;line-height:1.1;display:block}#qr p{margin:4px 0 12px;font-size:19px;font-weight:600}#qr button{width:100%}
 </style></head><body>
 <form id="login" hidden><h1>شاشة دونيرا</h1><label for="pin">رمز الموظفين</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password"><button>دخول</button><p id="le" role="alert"></p></form>
-<div id="app" hidden><header><b>طلبات دونيرا</b><form id="add" style="display:flex;gap:8px"><input id="no" inputmode="numeric" maxlength="6" placeholder="رقم الطلب" aria-label="رقم الطلب"><button>أضف</button></form></header>
-<div id="msg" role="status" hidden></div><div id="grid"></div><p id="empty">لا توجد طلبات الآن. يظهر الطلب هنا أول ما يمسح الزبون الكود.</p></div>
-<script>
+<div id="app" hidden><header><b>طلبات دونيرا</b><form id="add" style="display:flex;gap:8px"><input id="no" inputmode="numeric" maxlength="6" placeholder="رقم الطلب" aria-label="رقم الطلب"><button>أضف واعرض الكود</button></form></header>
+<div id="msg" role="status" hidden></div><div id="grid"></div><p id="empty">لا توجد طلبات الآن. اكتب رقم الطلب فوق ليظهر كوده، أو يظهر وحده إذا مسح الزبون كود الكاونتر.</p></div>
+<dialog id="qr" aria-labelledby="qn"><b id="qn"></b><p>امسح بالجوال ليرن أول ما يجهز طلبك</p><div id="qs"></div><button id="qc">إغلاق</button></dialog>
+<script src="qr.js"></script><script>
 const $=i=>document.getElementById(i);let list=[],es,mt,off=false;
 const msg=(t,stay)=>{clearTimeout(mt);$('msg').textContent=t;$('msg').hidden=!t;if(t&&!stay)mt=setTimeout(()=>$('msg').hidden=true,4000)};
 async function post(u,b){try{const r=await fetch('api/staff/'+u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(r.status===401&&u!=='login'){login();return}if(!r.ok)throw new Error(j.error);return j}catch(e){if(u==='login')$('le').textContent=e.message;else msg(e.message==='Failed to fetch'?'لا يوجد اتصال، لم يُنفّذ الأمر':e.message)}}
@@ -31,16 +33,18 @@ function state(o){const w=o.readyAt?Date.now()-o.readyAt:0;
  if(o.coming)return['ready','الزبون جاي'];if(o.delivered)return['ready','وصله التنبيه'];
  if(!o.devices||w>15000)return['ready call','ناده بصوت'];return['ready','نرسل التنبيه…']}
 function btn(t,c,f){const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=async()=>{b.disabled=true;await f();b.disabled=false};return b}
-function draw(){const g=$('grid');g.replaceChildren(...list.map(o=>{const[c,s]=state(o),d=document.createElement('article');d.className='o '+c;
+let qno='',qt;function openQR(no){qno=no;$('qn').textContent=no;$('qs').innerHTML=QR.svg('https://www.donaira.com/ring/?n='+no);if(!$('qr').open)$('qr').showModal();clearTimeout(qt);qt=setTimeout(()=>$('qr').close(),60000)}
+$('qc').onclick=()=>$('qr').close();$('qr').onclick=e=>{if(e.target===$('qr'))$('qr').close()};
+function draw(){if($('qr').open&&list.some(o=>o.no===qno&&o.status!=='done'&&o.devices)){$('qr').close();msg('تم، جوال الزبون مربوط بالطلب '+qno)}const g=$('grid');g.replaceChildren(...list.map(o=>{const[c,s]=state(o),d=document.createElement('article');d.className='o '+c;
  const top=document.createElement('div');top.className='top';const n=document.createElement('div');n.className='n';n.textContent=o.no;const t=document.createElement('div');t.className='t';const m=Math.floor((Date.now()-o.createdAt)/6e4);t.textContent=m<1?'الآن':m+' د';top.append(n,t);
  const st=document.createElement('div');st.className='s';st.textContent=s;const b=document.createElement('div');b.className='b';
- if(o.status==='waiting')b.append(btn('جاهز','',()=>post('ready',{id:o.id})),btn('حذف','ghost x',()=>post('remove',{id:o.id})));
+ if(o.status==='waiting')b.append(btn('جاهز','',()=>post('ready',{id:o.id})),btn('كود','ghost x',async()=>openQR(o.no)),btn('حذف','ghost x',()=>post('remove',{id:o.id})));
  else if(o.status==='ready')b.append(btn('استلم','',()=>post('done',{id:o.id})),btn('رن ثانية','ghost',()=>post('ready',{id:o.id})));
  else b.append(btn('تراجع','ghost',()=>post('undo',{id:o.id})));d.append(top,st,b);return d}));$('empty').hidden=!!list.length}
 function live(){es?.close();es=new EventSource('api/staff/live');es.onmessage=e=>{list=JSON.parse(e.data);$('login').hidden=true;$('app').hidden=false;if(off){off=false;msg('')}draw()};
  es.onerror=async()=>{if(es.readyState===2){const r=await fetch('api/staff/live',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>null);if(r?.status===401)return login();setTimeout(live,3000)}off=true;msg('انقطع الاتصال، نحاول من جديد…',1)}}
 $('login').onsubmit=async e=>{e.preventDefault();$('le').textContent='';if(await post('login',{pin:$('pin').value})){$('pin').value='';live()}};
-$('add').onsubmit=async e=>{e.preventDefault();if(await post('add',{no:$('no').value}))$('no').value=''};
+$('add').onsubmit=async e=>{e.preventDefault();const no=$('no').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/^0+(?=\d)/,'');if(await post('add',{no})){$('no').value='';openQR(no)}};
 const lock=()=>navigator.wakeLock?.request('screen').catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)lock()});lock();
 setInterval(()=>{if(!$('app').hidden&&!document.activeElement?.closest?.('.o'))draw()},5000);live();
 </script></body></html>

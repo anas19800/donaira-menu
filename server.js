@@ -109,7 +109,7 @@ function isStaff(q) {
   return !!m && +m[1] > Date.now() && same(m[2], sign(m[1]));
 }
 
-const FILES = { '/': 'customer.html', '/staff': 'staff.html', '/sw.js': 'sw.js', '/icon.svg': 'icon.svg', '/manifest.json': 'manifest.json' };
+const FILES = { '/': 'customer.html', '/staff': 'staff.html', '/sw.js': 'sw.js', '/qr.js': 'qr.js', '/icon.svg': 'icon.svg', '/manifest.json': 'manifest.json' };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8' };
 const json = (res, code, body, h = {}) => { res.writeHead(code, { 'content-type': TYPES.json, 'cache-control': 'no-store', ...h }); res.end(JSON.stringify(body)); };
 function readBody(q) {
