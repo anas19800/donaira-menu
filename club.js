@@ -12,7 +12,7 @@ const DEFAULTS = {
 class Bad extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const sha = (v) => crypto.createHash('sha256').update(v).digest('hex');
 const norm = (s) => String(s ?? '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
-const DAY = 864e5;
+const DAY = 864e5, ADMIN = 'الإدارة';
 // يوم العمل بتوقيت الرياض ويبدأ 5 فجراً، حتى لا ينقسم آخر الليل على يومين
 const bizDay = (t = Date.now()) => new Date(t + 3 * 36e5 - 5 * 36e5).toISOString().slice(0, 10);
 const riyadhEnd = (d) => Date.parse(d + 'T23:59:59+03:00') + 5 * 36e5;
@@ -39,7 +39,7 @@ module.exports = function club(DIR, cleanPhone) {
     if (!fs.existsSync(b)) { fs.writeFileSync(b, s, { mode: 0o600 }); fs.readdirSync(DIR).filter((f) => f.endsWith('.bak.json')).sort().slice(0, -14).forEach((f) => fs.unlinkSync(path.join(DIR, f))); }
   }
   const S = () => db.settings;
-  const liveSubs = (m) => m.subs.filter((s) => s.used < s.total && s.exp > Date.now());
+  const liveSubs = (m) => m.subs.filter((s) => !s.cancelled && s.used < s.total && s.exp > Date.now());
   const liveRewards = (m) => m.rewards.filter((r) => !r.usedAt && r.exp > Date.now());
   const view = (m, staff) => ({
     code: m.code, name: m.name, round: m.round, passportOn: S().passport.on, until: S().passport.until, reward: S().passport.reward,
@@ -50,7 +50,7 @@ module.exports = function club(DIR, cleanPhone) {
     ...(staff ? { phone: m.phone, plans: S().plans.filter((p) => p.on).map(({ key, name, count, price, days }) => ({ key, name, count, price, days })), undo: undoable(m)?.id || null } : { hasPin: !!m.pin, plans: S().plans.filter((p) => p.on).map(({ name, item, count, price, days, perDay }) => ({ name, item, count, price, days, perDay })) }),
   });
   const uses = (m, sid) => db.ledger.filter((l) => l.m === m.id && l.type === 'use' && l.sid === sid && !l.undone && bizDay(l.t) === bizDay()).length;
-  function undoable(m) { const l = db.ledger.findLast((x) => x.m === m.id && !x.undone); return l?.before && Date.now() - l.t < 10 * 60e3 ? l : null; }
+  function undoable(m) { const l = db.ledger.findLast((x) => x.m === m.id && !x.undone); return l?.before && l.by !== ADMIN && Date.now() - l.t < 10 * 60e3 ? l : null; }
   function op(m, type, by, text, extra, fn) {
     if (extra.ext) { const old = db.ledger.find((l) => l.ext === extra.ext && l.by === by); if (old) { if (old.m !== m.id || old.type !== type) throw new Bad(409, 'external_id مستخدم لعملية أخرى'); return { repeated: true }; } }
     const before = JSON.stringify({ stamps: m.stamps, rewards: m.rewards, subs: m.subs, round: m.round });
@@ -72,6 +72,45 @@ module.exports = function club(DIR, cleanPhone) {
       let code; do code = Array.from({ length: 6 }, () => CODE[crypto.randomInt(CODE.length)]).join(''); while (db.members.some((m) => m.code === code));
       const m = { id: crypto.randomUUID(), code, name, phone, tokens: [], marketing: marketing === true, createdAt: Date.now(), round: 1, stamps: {}, rewards: [], subs: [] };
       setPin(m, pin); const token = issue(m); db.members.push(m); commit(); return { token, member: view(m) };
+    },
+    // تسجيل سريع من الكاشير: الزبون يختار رمزه السري لاحقاً من جواله
+    register({ name, phone, consent }) {
+      name = String(name ?? '').trim().slice(0, 40); phone = cleanPhone(phone);
+      if (name.length < 2) throw new Bad(400, 'اكتب اسم الزبون');
+      if (!phone) throw new Bad(400, 'اكتب رقم جوال صحيح، مثل 05xxxxxxxx');
+      if (consent !== true) throw new Bad(400, 'خذ موافقة الزبون على حفظ اسمه ورقمه');
+      if (db.members.some((m) => m.phone === phone)) throw new Bad(409, 'الرقم مسجل من قبل');
+      let code; do code = Array.from({ length: 6 }, () => CODE[crypto.randomInt(CODE.length)]).join(''); while (db.members.some((m) => m.code === code));
+      const m = { id: crypto.randomUUID(), code, name, phone, tokens: [], marketing: false, createdAt: Date.now(), round: 1, stamps: {}, rewards: [], subs: [] };
+      db.members.push(m); commit(); return m;
+    },
+    people() {
+      const last = new Map(); for (const l of db.ledger) if (!l.undone) last.set(l.m, l.t);
+      return db.members.map((m) => ({ code: m.code, name: m.name, phone: m.phone, createdAt: m.createdAt, last: Math.max(last.get(m.id) || 0, m.orders?.at(-1)?.t || 0) || null, stamps: S().passport.stamps.filter((s) => m.stamps[s.key]).length, stampsOf: S().passport.stamps.length, rewards: liveRewards(m).length, orders: m.orders?.length || 0,
+        subs: liveSubs(m).map((s) => ({ name: s.name, left: s.total - s.used, total: s.total, exp: s.exp })), ended: m.subs.length - liveSubs(m).length })).sort((a, b) => (b.last || b.createdAt) - (a.last || a.createdAt));
+    },
+    person(m) {
+      return { ...view(m, true), createdAt: m.createdAt, marketing: m.marketing, hasPin: !!m.pin,
+        allSubs: m.subs.map((s) => ({ id: s.id, name: s.name, item: s.item, price: s.price, total: s.total, used: s.used, left: s.total - s.used, at: s.at, exp: s.exp, state: s.cancelled ? 'cancelled' : s.used >= s.total ? 'used' : s.exp <= Date.now() ? 'expired' : 'live', invoice: db.ledger.find((l) => l.type === 'sell' && l.sid === s.id)?.invoice || null })).reverse(),
+        orders: (m.orders || []).slice().reverse(), history: db.ledger.filter((l) => l.m === m.id).reverse().map((l) => ({ t: l.t, text: l.text, by: l.by, undone: !!l.undone })) };
+    },
+    noteOrder(m, no, items, ext) {
+      m.orders ||= []; if (ext && m.orders.some((o) => o.ext === ext)) return;
+      m.orders.push({ t: Date.now(), no, ext, items: items.map((i) => ({ name: String(i.name ?? i.sku ?? '').slice(0, 60), qty: Number(i.qty) > 0 ? Number(i.qty) : 1 })).filter((i) => i.name) }); m.orders = m.orders.slice(-200); commit();
+    },
+    extend(m, id, days) {
+      const s = m.subs.find((x) => x.id === id && !x.cancelled); days = Number(days); if (!s) throw new Bad(404, 'الاشتراك غير موجود');
+      if (!Number.isInteger(days) || days < 1 || days > 365) throw new Bad(400, 'عدد الأيام من 1 إلى 365');
+      return op(m, 'extend', ADMIN, `تمديد ${s.name}: ${days} يوم`, {}, () => { s.exp = Math.max(s.exp, Date.now()) + days * DAY; });
+    },
+    cancel(m, id, refund) {
+      const s = liveSubs(m).find((x) => x.id === id) || m.subs.find((x) => x.id === id && !x.cancelled && x.used < x.total); refund = Number(refund);
+      if (!s) throw new Bad(404, 'الاشتراك غير موجود أو منتهٍ'); if (!Number.isFinite(refund) || refund < 0 || refund > s.price) throw new Bad(400, `المبلغ المرتجع من 0 إلى ${s.price}`);
+      return op(m, 'cancel', ADMIN, `إلغاء ${s.name}، باقي ${s.total - s.used}، مرتجع ${refund} ريال`, { price: -refund }, () => { s.cancelled = Date.now(); });
+    },
+    peopleCsv() {
+      const q = (v) => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }, d = (t) => (t ? new Date(t + 3 * 36e5).toISOString().slice(0, 10) : '');
+      return '\ufeff' + [['الاسم', 'الجوال', 'كود الجواز', 'الاشتراك', 'الباقي', 'من أصل', 'ينتهي', 'الأختام', 'مكافآت', 'آخر زيارة', 'تاريخ التسجيل', 'يقبل العروض'], ...api.people().flatMap((p) => (p.subs.length ? p.subs : [{}]).map((s) => [p.name, p.phone, p.code, s.name, s.left, s.total, d(s.exp), `${p.stamps} من ${p.stampsOf}`, p.rewards, d(p.last), d(p.createdAt), db.members.find((m) => m.code === p.code).marketing ? 'نعم' : 'لا']))].map((r) => r.map(q).join(',')).join('\r\n');
     },
     login({ phone, pin }) {
       phone = cleanPhone(phone); if (!phone) throw new Bad(400, 'اكتب رقم جوال صحيح، مثل 05xxxxxxxx');
@@ -128,7 +167,8 @@ module.exports = function club(DIR, cleanPhone) {
       const p = S().plans.find((x) => x.key === key && x.on); if (!p) throw new Bad(403, 'هذا الاشتراك غير مفعّل');
       invoice = String(invoice ?? '').trim().slice(0, 40); if (!invoice) throw new Bad(400, 'اكتب رقم فاتورة الاشتراك');
       if (db.ledger.some((l) => l.type === 'sell' && l.invoice === invoice && !l.undone)) throw new Bad(409, 'رقم الفاتورة مستخدم لاشتراك آخر');
-      return op(m, 'sell', by, `${p.name}: ${p.count} × ${p.item}`, { ext, invoice, price: p.price }, () => m.subs.push({ id: crypto.randomUUID(), name: p.name, item: p.item, total: p.count, used: 0, perDay: p.perDay, price: p.price, at: Date.now(), exp: Date.now() + p.days * DAY }));
+      const sid = crypto.randomUUID();
+      return op(m, 'sell', by, `${p.name}: ${p.count} × ${p.item}`, { ext, invoice, price: p.price, sid }, () => m.subs.push({ id: sid, name: p.name, item: p.item, total: p.count, used: 0, perDay: p.perDay, price: p.price, at: Date.now(), exp: Date.now() + p.days * DAY }));
     },
     useSub(m, id, by, ext) {
       if (ext && db.ledger.some((l) => l.ext === ext && l.by === by)) return op(m, 'use', by, '', { ext }, () => {});
@@ -161,7 +201,7 @@ module.exports = function club(DIR, cleanPhone) {
     stats() {
       const L = db.ledger.filter((l) => !l.undone), subs = db.members.flatMap((m) => liveSubs(m));
       const per = new Map(); for (const l of L) if (l.type === 'stamp') per.set(l.m, (per.get(l.m) || 0) + 1);
-      return { members: db.members.length, stamped: per.size, second: [...per.values()].filter((n) => n > 1).length, rewardsUsed: L.filter((l) => l.type === 'reward').length, sold: L.filter((l) => l.type === 'sell').length, soldSar: L.reduce((a, l) => a + (l.type === 'sell' ? l.price : 0), 0),
+      return { members: db.members.length, stamped: per.size, second: [...per.values()].filter((n) => n > 1).length, rewardsUsed: L.filter((l) => l.type === 'reward').length, sold: L.filter((l) => l.type === 'sell').length, soldSar: L.reduce((a, l) => a + (l.type === 'sell' || l.type === 'cancel' ? l.price : 0), 0),
         owed: subs.reduce((a, s) => a + s.total - s.used, 0), owedSar: Math.round(subs.reduce((a, s) => a + (s.price * (s.total - s.used)) / s.total, 0)) };
     },
     csv() {

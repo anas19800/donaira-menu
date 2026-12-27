@@ -181,7 +181,9 @@ async function clubRoutes(q, res, p, u) {
     if (p === '/api/club/delete') { await body(); club.remove(m); keep(''); return send({ ok: true }); }
   }
   if (p.startsWith('/api/cashier/')) {
-    need(isStaff(q), 401, 'سجّل الدخول'); const b = await body(), m = club.find(b.q), by = 'الكاشير';
+    need(isStaff(q), 401, 'سجّل الدخول'); const b = await body(), by = 'الكاشير';
+    if (p === '/api/cashier/register') return send(club.view(club.register(b), true));
+    const m = club.find(b.q);
     if (p === '/api/cashier/find') return send(club.view(m, true));
     if (p === '/api/cashier/recover') return send({ url: `https://www.donaira.com${BASE}/club#t=${club.recover(m)}` });
     const act = { '/api/cashier/stamp': () => club.stamp(m, b.key, by), '/api/cashier/reward': () => club.useReward(m, b.id, by), '/api/cashier/sell': () => club.sell(m, b.key, b.invoice, by), '/api/cashier/use': () => club.useSub(m, b.id, by), '/api/cashier/undo': () => club.undo(m) }[p];
@@ -197,8 +199,18 @@ async function clubRoutes(q, res, p, u) {
     need(isAdmin(q), 401, 'سجّل الدخول');
     const all = () => ({ settings: club.S(), stats: club.stats(), keys: club.keys(), whatsapp: wa.on });
     if (GET && p === '/api/admin/all') return send(all());
+    if (GET && p === '/api/admin/people') return send({ people: club.people(), stats: club.stats() });
+    if (GET && p === '/api/admin/people.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="donaira-customers.csv"', 'cache-control': 'no-store' }); res.end(club.peopleCsv()); return true; }
     if (GET && p === '/api/admin/ledger.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="donaira-club.csv"', 'cache-control': 'no-store' }); res.end(club.csv()); return true; }
     const b = await body();
+    if (p.startsWith('/api/admin/person')) {
+      const m = club.find(b.code);
+      if (p === '/api/admin/person/extend') club.extend(m, b.id, b.days);
+      else if (p === '/api/admin/person/cancel') club.cancel(m, b.id, b.refund);
+      else if (p === '/api/admin/person/delete') { club.remove(m); return send({ ok: true }); }
+      else need(p === '/api/admin/person', 404, 'مسار غير موجود');
+      return send(club.person(m));
+    }
     if (p === '/api/admin/settings') { club.settings(b); return send(all()); }
     if (p === '/api/admin/key') return send({ key: club.addKey(b.name), ...all() });
     if (p === '/api/admin/key/delete') { club.dropKey(b.id); return send(all()); }
@@ -211,7 +223,7 @@ async function clubRoutes(q, res, p, u) {
     if (p === '/api/v1/orders') {
       const b = await body(), no = String(b.number ?? '').replace(/^0+(?=\d)/, ''); need(/^\d{1,6}$/.test(no), 400, 'number: من 1 إلى 6 أرقام');
       const items = Array.isArray(b.items) ? b.items.slice(0, 100).filter((i) => i && typeof i === 'object') : [];
-      const m = b.member ? club.find(b.member) : null; const o = openOrder(no); changed(o);
+      const m = b.member ? club.find(b.member) : null; const o = openOrder(no); changed(o); if (m) club.noteOrder(m, no, items, ext(b));
       return send({ number: no, status: o.status, qr_url: `https://www.donaira.com${BASE}/?n=${no}`, stamps: m ? club.stampItems(m, items, by, ext(b)) : [], member: m ? club.view(m) : null });
     }
     if ((r = /^\/api\/v1\/orders\/(\d{1,6})(?:\/(ready|done))?$/.exec(p))) {

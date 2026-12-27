@@ -5,7 +5,8 @@
 <script src="qr.js"></script><script src="ui.js"></script><script>
 const $=i=>document.getElementById(i);let code='';
 const login=()=>{$('app').hidden=true;$('login').hidden=false;$('pin').focus()};
-async function run(p,b,ok){try{const m=await api('api/cashier/'+p,{q:code,...b});if(ok)toast(ok);draw(m);return m}catch(e){if(e.status===401)login();else toast(e.message,1)}}
+async function run(p,b,ok){try{const m=await api('api/cashier/'+p,{q:code,...b});if(ok)toast(ok);draw(m);return m}catch(e){if(e.status===401)login();else if(p==='find'&&e.status===404&&/^[+0-9٠-٩ ]{9,}$/.test(code))reg(code);else toast(e.message,1)}}
+function reg(ph){const f=el('form',{class:'card'},el('h2',{},'زبون جديد'),el('p',{class:'mut',dir:'ltr',style:'text-align:right;margin:0'},ph),el('label',{for:'rn'},'اسم الزبون'),el('input',{id:'rn',maxlength:40,required:'',autocomplete:'off'}),el('label',{class:'ck'},el('input',{type:'checkbox',id:'rc',required:''}),'الزبون موافق على حفظ اسمه ورقمه'),el('p',{class:'err',role:'alert'}),el('button',{class:'w'},'سجّله'));f.onsubmit=async e=>{e.preventDefault();try{const m=await api('api/cashier/register',{name:f.rn.value,phone:ph,consent:f.rc.checked});$('q').value='';toast('سجلنا الزبون');draw(m)}catch(x){f.querySelector('.err').textContent=x.message}};$('r').replaceChildren(f);f.rn.focus()}
 const act=(t,c,f)=>{const b=el('button',{class:c},t);b.onclick=async()=>{b.disabled=true;await f();b.disabled=false};return b};
 function draw(m){code=m.code;$('r').replaceChildren(el('div',{class:'card'},el('h1',{},m.name),el('p',{class:'mut',style:'margin:0'},el('span',{dir:'ltr'},m.code+' · +'+m.phone)),m.undo?act('تراجع عن آخر عملية','g',()=>run('undo',{},'رجعنا العملية')):null),
  ...m.rewards.map(r=>el('div',{class:'card'},el('h2',{},'🎁 مكافأة: '+r.name),act('سلّمته المكافأة','y',()=>run('reward',{id:r.id},'تم تسليم المكافأة')))),
