@@ -1,13 +1,20 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#c8102e">
-<title>دونيرا | طلبك يرن</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg">
+<title>دونيرا | طلبك يرن</title><link rel="manifest" id="mf" href="manifest.json"><link rel="icon" href="icon-180.png"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-title" content="دونيرا">
 <style>
 :root{--red:#c8102e;--deep:#8f0a20;--yel:#ffc72c;--ink:#2a0a10}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%}
 body{font-family:"IBM Plex Sans Arabic","SF Arabic","Geeza Pro","Noto Sans Arabic",Tahoma,sans-serif;background:var(--red);color:#fff;min-height:100dvh;display:flex;flex-direction:column;padding:24px 22px calc(24px + env(safe-area-inset-bottom));transition:background .3s}
 body.ready{background:var(--yel);color:var(--ink)}
-header{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px}header img{width:40px;height:40px;border-radius:10px}
+header{text-align:center}header img{height:58px}.ready header .w,body:not(.ready) header .r{display:none}
+#board{background:#1b1113;color:#fff;border-radius:26px;padding:20px 18px 18px;margin:18px 0 22px;box-shadow:0 14px 34px #0005}
+.r1{display:flex;justify-content:space-between;font-size:14px;color:#e3c9cd}.fl{display:flex;justify-content:center;gap:7px;direction:ltr;margin:14px 0 16px}
+.fl span{flex:0 1 74px;height:98px;border-radius:12px;background:linear-gradient(#3a2a2d 49.2%,#0c0708 49.2%,#0c0708 50.8%,#2e2023 50.8%);color:var(--yel);font:800 66px/98px Arial,sans-serif;text-align:center}.fl.m span{height:70px;font-size:42px;line-height:70px}
+.tr{position:relative;height:34px;margin:0 8px;direction:ltr}.tr:before,.tr i{content:"";position:absolute;left:0;right:0;top:15px;height:4px;border-radius:4px;background:#4d393d}.tr i{right:auto;width:45%;background:var(--yel);transition:width 1.2s}
+.tr b{position:absolute;top:-1px;left:45%;margin-left:-17px;font-size:27px;line-height:34px;transition:left 1.2s;transform:rotate(45deg)}.ready .tr i,.fin .tr i{width:100%}.ready .tr b,.fin .tr b{left:100%}
+.st{text-align:center;font-size:25px;font-weight:800;margin:12px 0 0;color:#fff}.ready .st{color:var(--yel)}
+.opt{background:var(--deep);border-radius:18px;padding:4px 16px;margin-top:14px;text-align:start}.opt summary{font-weight:700;font-size:17px;padding:14px 0;cursor:pointer}.opt ol{margin:0 0 14px;padding-inline-start:22px;line-height:1.9;font-size:16px}
 main{flex:1;display:flex;flex-direction:column;justify-content:center;max-width:430px;width:100%;margin:0 auto}
 [hidden]{display:none!important}
 h1{font-size:34px;line-height:1.35;margin:0 0 8px}p{font-size:17px;line-height:1.7;margin:0 0 20px}
@@ -19,23 +26,27 @@ button:disabled{opacity:.6}:focus-visible{outline:4px solid #fff;outline-offset:
 .no{font-size:112px;font-weight:800;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums;margin:4px 0 14px}
 .c{text-align:center}.tip{background:var(--deep);border-radius:16px;padding:14px 16px;font-size:16px;margin:0}
 .err{min-height:26px;margin:10px 0 0;font-weight:600;font-size:16px}.link{background:none!important;color:inherit!important;text-decoration:underline;font-size:16px;padding:12px}
-@media(prefers-reduced-motion:no-preference){.shake{animation:s .5s infinite}@keyframes s{25%{transform:translateX(-7px) rotate(-1deg)}75%{transform:translateX(7px) rotate(1deg)}}}
+@media(prefers-reduced-motion:no-preference){.shake{animation:s .5s infinite}body:not(.ready):not(.fin) .tr b{animation:f 2.4s ease-in-out infinite}@keyframes f{50%{transform:translateX(9px) rotate(45deg)}}@keyframes s{25%{transform:translateX(-7px) rotate(-1deg)}75%{transform:translateX(7px) rotate(1deg)}}}
 </style></head><body>
-<header><img src="icon.svg" alt="">دونيرا</header>
+<header><img class="w" src="logo-white.png" alt="دونيرا"><img class="r" src="logo-red.png" alt="دونيرا"></header>
 <main>
 <form id="join"><h1 id="h">تمشّى، وجوالك يرن أول ما يجهز طلبك</h1><label for="no" id="lb">رقم الطلب من الفاتورة</label>
 <input id="no" inputmode="numeric" autocomplete="off" maxlength="6" required><button id="go">فعّل الرنين</button><p class="err" id="err" role="alert"></p></form>
-<section id="wait" hidden class="c"><p style="margin:0">طلبك رقم</p><div class="no" data-no></div><h1>نجهزه لك الآن</h1><p class="tip" id="tip"></p><button id="allow" hidden>اسمح بالإشعارات ليرن والجوال مقفل</button>
-<form id="wa" hidden><label for="ph" style="margin-top:22px">تبغى ننبهك والجوال مقفل؟ نرسل لك واتساب</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="05xxxxxxxx" dir="ltr" required style="font-size:26px;letter-spacing:.02em"><button>نبهني بالواتساب</button><p class="err" id="we" role="alert"></p><p style="font-size:14px;margin:0">نستخدم رقمك لهذا الطلب فقط، ونحذفه بعد الاستلام.</p></form><button id="test" class="link">جرّب صوت الرنين</button></section>
-<section id="rdy" hidden class="c" aria-live="assertive"><p style="margin:0">طلبك رقم</p><div class="no" data-no id="big"></div><h1>جاهز! تفضل عند الكاونتر</h1><button id="coming">أنا جاي</button></section>
-<section id="done" hidden class="c"><h1>بالعافية!</h1><p>كيف كانت تجربتك في دونيرا؟ رأيك يهمنا، أيًا كان.</p><a class="btn" id="review" target="_blank" rel="noopener">اكتب رأيك على خرائط جوجل</a><button class="link" id="again">عندي طلب ثاني</button></section>
+<div id="board" hidden aria-live="polite"><div class="r1"><span>رقم الرحلة</span><span>البوابة: الكاونتر</span></div><div class="fl" id="big" role="img"></div><div class="tr" aria-hidden="true"><i></i><b>🚀</b></div><p class="st" id="st"></p></div>
+<section id="wait" hidden class="c"><p class="tip" id="tip"></p><button id="allow" hidden>اسمح بالإشعارات ليرن والجوال مقفل</button>
+<form id="wa" hidden><label for="ph" style="margin-top:22px">تبغى ننبهك والجوال مقفل؟ نرسل لك واتساب</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="05xxxxxxxx" dir="ltr" required style="font-size:26px;letter-spacing:.02em"><button>نبهني بالواتساب</button><p class="err" id="we" role="alert"></p><p style="font-size:14px;margin:0">نستخدم رقمك لهذا الطلب فقط، ونحذفه بعد الاستلام.</p></form><details id="ios" class="opt" hidden><summary>أو فعّل إشعارات دونيرا على الآيفون</summary><ol><li>اضغط زر المشاركة في المتصفح</li><li>اختر «إضافة إلى الشاشة الرئيسية»</li><li>افتح أيقونة دونيرا من شاشتك</li><li>اضغط «اسمح بالإشعارات»</li></ol><p style="font-size:14px;margin:0 0 14px">التفعيل مرة واحدة. بعدها افتح دونيرا من الأيقونة في كل زيارة، ويرن جوالك وهو مقفل.</p></details><button id="test" class="link">جرّب صوت الرنين</button></section>
+<section id="rdy" hidden class="c" aria-live="assertive"><button id="coming">أنا جاي</button></section>
+<section id="done" hidden class="c"><p>كيف كانت تجربتك في دونيرا؟ رأيك يهمنا، أيًا كان.</p><a class="btn" id="review" target="_blank" rel="noopener">اكتب رأيك على خرائط جوجل</a><button class="link" id="again">عندي طلب ثاني</button></section>
 </main>
 <script>
 const $=i=>document.getElementById(i),KEY='donaira_ring';
 const store={get(){try{return localStorage.getItem(KEY)}catch{return null}},set(v){try{v?localStorage.setItem(KEY,v):localStorage.removeItem(KEY)}catch{}}};
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'تعذر الاتصال، حاول مرة ثانية'),{shown:1});return j};
 let device=null,es=null,ctx=null,loop=null,lock=null,last=0,cur=null,pushOn=false,scanned=(new URLSearchParams(location.search).get('n')||'').replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,6);
-const show=id=>{for(const s of['join','wait','rdy','done'])$(s).hidden=s!==id;document.body.classList.toggle('ready',id==='rdy')};
+const show=id=>{for(const s of['join','wait','rdy','done'])$(s).hidden=s!==id;document.body.classList.toggle('ready',id==='rdy');document.body.classList.toggle('fin',id==='done');$('board').hidden=id==='join'}
+const iosTab=(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))&&!navigator.standalone;
+function board(s){const n=$('big');if(n.dataset.n!==s.no){n.dataset.n=s.no;n.className='fl'+(s.no.length>4?' m':'');n.replaceChildren(...[...s.no].map(c=>{const e=document.createElement('span');e.textContent=c;return e}));n.setAttribute('aria-label','طلبك رقم '+s.no)}
+ $('st').textContent={waiting:'نجهز طلبك الآن',ready:'وصل! تفضل عند الكاونتر',done:'بالعافية!'}[s.status]};
 function audio(){try{ctx??=new(window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch{}}
 function chime(){if(!ctx)return;const t=ctx.currentTime;[880,1175,1568,1175].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+i*.18);g.gain.exponentialRampToValueAtTime(.7,t+i*.18+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.18+.3);o.connect(g).connect(ctx.destination);o.start(t+i*.18);o.stop(t+i*.18+.32)})}
 function stopRing(){clearInterval(loop);loop=null;$('big').classList.remove('shake');navigator.vibrate?.(0)}
@@ -44,9 +55,9 @@ async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catc
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&device){if(cur?.status==='waiting')awake();if(ctx?.state!=='running')ctx?.resume();if(!es||es.readyState===2)live()}});
 let settled=true;const canPush='Notification'in window&&'PushManager'in window&&'serviceWorker'in navigator;
 function tip(){const w=cur?.wa;$('tip').textContent=pushOn?'الرنين مفعّل. تقدر تقفل الجوال وتتمشى.':w?'تمام، نرسل لك واتساب أول ما يجهز طلبك. وإذا بقيت الصفحة مفتوحة ترن أيضًا.':!settled?'نفعّل الرنين على جوالك…':'خلّ هذه الصفحة مفتوحة والصوت مرفوع، ونبقي الشاشة مضاءة لك.';
- $('allow').hidden=pushOn||!settled||!canPush||Notification.permission!=='default';$('wa').hidden=pushOn||w||!settled}
+ $('allow').hidden=pushOn||!settled||!canPush||Notification.permission!=='default';$('wa').hidden=pushOn||w||!settled;$('ios').hidden=!iosTab||pushOn||!settled}
 const prefill=()=>{if(scanned){$('no').value=scanned;$('lb').textContent='طلبك رقم';scanned=''}};
-function render(s){if(scanned){if(s.no!==scanned||s.status==='done')return reset();scanned=''}cur=s;pushOn=s.push;document.querySelectorAll('[data-no]').forEach(e=>e.textContent=s.no);$('review').href=s.reviewUrl;tip();
+function render(s){if(scanned){if(s.no!==scanned||s.status==='done')return reset();scanned=''}cur=s;pushOn=s.push;board(s);$('review').href=s.reviewUrl;tip();
  if(s.status==='waiting'){last=0;show('wait')}
  else if(s.status==='ready'){show('rdy');if(s.rings>last){last=s.rings;if(!s.coming){startRing();post('api/ack',{device,ring:s.rings}).catch(()=>{})}}$('coming').disabled=s.coming;$('coming').textContent=s.coming?'وصلهم إنك جاي':'أنا جاي'}
  else{stopRing();lock?.release?.().catch(()=>{});show('done')}}
@@ -56,11 +67,12 @@ const bytes=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.
 async function subscribe(perm){try{if(await perm!=='granted'||!('PushManager'in window))return;const{vapid}=await(await fetch('api/config')).json();await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
  let sub=await reg.pushManager.getSubscription();const key=bytes(vapid);
  if(sub&&sub.options?.applicationServerKey&&String(new Uint8Array(sub.options.applicationServerKey))!==String(key)){await sub.unsubscribe();sub=null}
- sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});await post('api/subscribe',{device,sub:sub.toJSON()})}catch(e){console.warn(e)}}
+ sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});await post('api/subscribe',{device,sub:sub.toJSON()});
+ if(cur?.status==='waiting')await reg.showNotification('طلبك رقم '+cur.no+' قيد التجهيز 🔥',{body:'يتحدث هذا التنبيه ويرن أول ما يجهز',icon:'icon-512.png',tag:'donaira-order',silent:true,requireInteraction:true,dir:'rtl',lang:'ar',data:{url:'./#'+device}})}catch(e){console.warn(e)}}
 $('no').oninput=e=>e.target.value=e.target.value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'');
 $('join').onsubmit=async e=>{e.preventDefault();audio();awake();$('go').disabled=true;$('err').textContent='';
  const perm='Notification'in window?Notification.requestPermission().catch(()=>'denied'):Promise.resolve('denied');
- try{device=(await post('api/join',{no:$('no').value})).device;store.set(device);settled=false;live();trySub(perm)}catch(x){$('err').textContent=x.shown?x.message:'لا يوجد اتصال بالإنترنت'}$('go').disabled=false};
+ try{device=(await post('api/join',{no:$('no').value})).device;store.set(device);linkApp();settled=false;live();trySub(perm)}catch(x){$('err').textContent=x.shown?x.message:'لا يوجد اتصال بالإنترنت'}$('go').disabled=false};
 // بعض الجوالات (مثل هواوي بلا خدمات قوقل) لا ترد على طلب الاشتراك، فلا ننتظرها أكثر من 8 ثوانٍ بعد قرار الزبون
 async function trySub(perm){settled=false;tip();await perm;await Promise.race([subscribe(perm),new Promise(r=>setTimeout(r,8000))]);settled=true;tip()}
 $('allow').onclick=()=>trySub(Notification.requestPermission().catch(()=>'denied'));
@@ -68,6 +80,7 @@ $('wa').onsubmit=async e=>{e.preventDefault();$('we').textContent='';try{await p
 $('test').onclick=()=>{audio();chime();navigator.vibrate?.(400)};
 $('coming').onclick=()=>{stopRing();$('coming').disabled=true;post('api/coming',{device}).catch(()=>{$('coming').disabled=false})};
 $('again').onclick=reset;document.addEventListener('pointerdown',()=>{if(cur)audio()});
-device=location.hash.slice(1)||store.get();if(device){store.set(device);live()}else prefill();
+const linkApp=()=>{$('mf').href='manifest.json?d='+encodeURIComponent(device)};
+device=location.hash.slice(1)||store.get()||new URLSearchParams(location.search).get('d');if(device){store.set(device);linkApp();live()}else prefill();
 history.replaceState(null,'',location.pathname);
 </script></body></html>

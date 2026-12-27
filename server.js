@@ -86,17 +86,20 @@ function findDevice(id) {
   for (const o of orders.values()) { const d = o.devices.find((x) => x.id === id); if (d) return { o, d }; }
   return null;
 }
-async function ring(o) {
-  o.status = 'ready'; o.readyAt ||= Date.now(); o.rings++;
-  for (const d of o.devices) d.coming = false;
-  changed(o);
+async function pushAll(o, msg) {
   await Promise.all(o.devices.filter((d) => d.sub).map(async (d) => {
     try {
-      const code = await push.send(d.sub, { title: `طلبك رقم ${o.no} جاهز 🚀`, body: 'صاروخك ينتظرك عند الكاونتر في دونيرا', device: d.id, ring: o.rings, url: `${BASE}/#${d.id}` }, VAPID, SUBJECT);
+      const code = await push.send(d.sub, { ...msg, device: d.id, url: `${BASE}/#${d.id}` }, VAPID, SUBJECT);
       if (code === 404 || code === 410) d.sub = null;
       else if (code >= 300) console.warn('push status', code);
     } catch (e) { console.warn('push failed', e.message); }
   }));
+}
+async function ring(o) {
+  o.status = 'ready'; o.readyAt ||= Date.now(); o.rings++;
+  for (const d of o.devices) d.coming = false;
+  changed(o);
+  await pushAll(o, { title: `طلبك رقم ${o.no} جاهز 🚀`, body: 'تفضل عند الكاونتر في دونيرا', ring: o.rings });
   changed(o);
 }
 
@@ -117,8 +120,8 @@ function isStaff(q) {
   return !!m && +m[1] > Date.now() && same(m[2], sign(m[1]));
 }
 
-const FILES = { '/': 'customer.html', '/staff': 'staff.html', '/sw.js': 'sw.js', '/qr.js': 'qr.js', '/icon.svg': 'icon.svg', '/manifest.json': 'manifest.json' };
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', json: 'application/json; charset=utf-8' };
+const FILES = { '/': 'customer.html', '/staff': 'staff.html', '/sw.js': 'sw.js', '/qr.js': 'qr.js', '/icon.svg': 'icon.svg', '/icon-180.png': 'icon-180.png', '/icon-512.png': 'icon-512.png', '/logo-white.png': 'logo-white.png', '/logo-red.png': 'logo-red.png' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', json: 'application/json; charset=utf-8' };
 const json = (res, code, body, h = {}) => { res.writeHead(code, { 'content-type': TYPES.json, 'cache-control': 'no-store', ...h }); res.end(JSON.stringify(body)); };
 function readBody(q) {
   return new Promise((ok, no) => {
@@ -149,6 +152,12 @@ const server = http.createServer(async (q, res) => {
       const f = FILES[p];
       res.writeHead(200, { 'content-type': TYPES[f.split('.').pop()], 'cache-control': 'no-cache' });
       return res.end(fs.readFileSync(path.join(__dirname, 'public', f)));
+    }
+    if (q.method === 'GET' && p === '/manifest.json') {
+      // الآيفون يفتح الأيقونة بذاكرة منفصلة عن سفاري، فنحمل معرّف الطلب في رابط البداية
+      const f = findDevice(u.searchParams.get('d'));
+      return json(res, 200, { id: BASE + '/', name: 'دونيرا', short_name: 'دونيرا', lang: 'ar', dir: 'rtl', start_url: BASE + '/' + (f ? '?d=' + f.d.id : ''), scope: BASE + '/', display: 'standalone', background_color: '#c8102e', theme_color: '#c8102e',
+        icons: [{ src: BASE + '/icon-180.png', sizes: '180x180', type: 'image/png' }, { src: BASE + '/icon-512.png', sizes: '512x512', type: 'image/png' }] });
     }
     if (q.method === 'GET' && p === '/api/config') return json(res, 200, { vapid: VAPID.publicKey });
     if (q.method === 'GET' && p === '/api/live') {
@@ -212,7 +221,7 @@ const server = http.createServer(async (q, res) => {
       const o = orders.get(b.id);
       if (!o) return json(res, 404, { error: 'الطلب غير موجود' });
       if (p === '/api/staff/ready') { if (o.status === 'done') return json(res, 409, { error: 'الطلب مُستلم' }); await ring(o); }
-      else if (p === '/api/staff/done') { o.status = 'done'; o.doneAt = Date.now(); for (const d of o.devices) delete d.phone; changed(o); }
+      else if (p === '/api/staff/done') { o.status = 'done'; o.doneAt = Date.now(); for (const d of o.devices) delete d.phone; changed(o); await pushAll(o, { title: 'بالعافية! 🧡', body: 'كيف كانت تجربتك في دونيرا؟ اضغط وشاركنا رأيك', quiet: true }); }
       else if (p === '/api/staff/wa') { if (o.status === 'ready') { o.waRing = o.rings; changed(o); } }
       else if (p === '/api/staff/undo') {
         if (active(o.no)) return json(res, 409, { error: 'يوجد طلب مفتوح بنفس الرقم' });

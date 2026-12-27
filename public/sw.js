@@ -4,10 +4,10 @@ self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data.json(); } catch { /* تنبيه بلا بيانات */ }
   e.waitUntil(Promise.all([
     self.registration.showNotification(d.title || 'طلبك جاهز 🚀', {
-      body: d.body || 'تفضل عند الكاونتر في دونيرا', icon: 'icon.svg', dir: 'rtl', lang: 'ar',
-      tag: 'donaira-order', renotify: true, requireInteraction: true, vibrate: [500, 200, 500, 200, 900], data: { url: d.url },
+      body: d.body || 'تفضل عند الكاونتر في دونيرا', icon: 'icon-512.png', dir: 'rtl', lang: 'ar',
+      tag: 'donaira-order', requireInteraction: !d.quiet, ...(d.quiet ? { silent: true } : { renotify: true, vibrate: [500, 200, 500, 200, 900] }), data: { url: d.url },
     }),
-    d.device ? fetch('api/ack', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: d.device, ring: d.ring }) }).catch(() => {}) : null,
+    d.device && d.ring ? fetch('api/ack', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: d.device, ring: d.ring }) }).catch(() => {}) : null,
   ]));
 });
 self.addEventListener('notificationclick', (e) => {
