@@ -22,6 +22,16 @@ module.exports = function club(DIR, cleanPhone) {
   const FILE = path.join(DIR, 'club.json');
   let db = { members: [], ledger: [], keys: [], settings: DEFAULTS };
   if (fs.existsSync(FILE)) db = JSON.parse(fs.readFileSync(FILE, 'utf8')); // ملف تالف يوقف التشغيل بدل أن يمسح الأرصدة
+  for (const m of db.members) if (!m.tokens) { m.tokens = m.token ? [m.token] : []; delete m.token; }
+  const issue = (m) => { const t = crypto.randomBytes(24).toString('base64url'); m.tokens = [...m.tokens, sha(t)].slice(-5); return t; };
+  const pinHash = (pin, salt) => crypto.scryptSync(pin, salt, 32).toString('hex');
+  const latin = (v) => String(v ?? '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
+  function setPin(m, pin) {
+    pin = latin(pin); if (!/^\d{4}$/.test(pin)) throw new Bad(400, 'الرمز السري 4 أرقام');
+    if (/^(\d)\1{3}$/.test(pin) || pin === '1234' || pin === '4321') throw new Bad(400, 'اختر رمزًا أصعب من هذا');
+    const salt = crypto.randomBytes(16).toString('hex'); m.pin = { salt, hash: pinHash(pin, salt) };
+  }
+  const tries = new Map(); // رقم الجوال -> أوقات المحاولات الخاطئة
   function commit() { // كتابة فورية لأنها أرصدة
     const s = JSON.stringify(db), fd = fs.openSync(FILE + '.tmp', 'w', 0o600);
     fs.writeSync(fd, s); fs.fsyncSync(fd); fs.closeSync(fd); fs.renameSync(FILE + '.tmp', FILE);
@@ -37,7 +47,7 @@ module.exports = function club(DIR, cleanPhone) {
     rewards: liveRewards(m).map((r) => ({ id: r.id, name: r.name, exp: r.exp })),
     subs: liveSubs(m).map((s) => ({ id: s.id, name: s.name, item: s.item, left: s.total - s.used, total: s.total, exp: s.exp, today: Math.max(0, s.perDay - uses(m, s.id)) })),
     history: db.ledger.filter((l) => l.m === m.id && !l.undone).slice(-15).reverse().map((l) => ({ t: l.t, text: l.text, ...(staff ? { id: l.id, by: l.by } : {}) })),
-    ...(staff ? { phone: m.phone, plans: S().plans.filter((p) => p.on).map(({ key, name, count, price, days }) => ({ key, name, count, price, days })), undo: undoable(m)?.id || null } : { plans: S().plans.filter((p) => p.on).map(({ name, item, count, price, days, perDay }) => ({ name, item, count, price, days, perDay })) }),
+    ...(staff ? { phone: m.phone, plans: S().plans.filter((p) => p.on).map(({ key, name, count, price, days }) => ({ key, name, count, price, days })), undo: undoable(m)?.id || null } : { hasPin: !!m.pin, plans: S().plans.filter((p) => p.on).map(({ name, item, count, price, days, perDay }) => ({ name, item, count, price, days, perDay })) }),
   });
   const uses = (m, sid) => db.ledger.filter((l) => l.m === m.id && l.type === 'use' && l.sid === sid && !l.undone && bizDay(l.t) === bizDay()).length;
   function undoable(m) { const l = db.ledger.findLast((x) => x.m === m.id && !x.undone); return l?.before && Date.now() - l.t < 10 * 60e3 ? l : null; }
@@ -52,25 +62,35 @@ module.exports = function club(DIR, cleanPhone) {
   const api = {
     Bad, S, view,
     publicInfo: () => ({ passport: { on: S().passport.on, until: S().passport.until, reward: S().passport.reward, stamps: S().passport.stamps.map(({ name, item, icon }) => ({ name, item, icon })) }, plans: S().plans.filter((p) => p.on).map(({ name, item, count, price, days, perDay }) => ({ name, item, count, price, days, perDay })) }),
-    join({ name, phone, consent, marketing }) {
+    join({ name, phone, pin, consent, marketing }) {
       if (!S().passport.on && !S().plans.some((p) => p.on)) throw new Bad(403, 'النادي لم يُفتح بعد، ترقبنا');
       name = String(name ?? '').trim().slice(0, 40); phone = cleanPhone(phone);
       if (name.length < 2) throw new Bad(400, 'اكتب اسمك');
       if (!phone) throw new Bad(400, 'اكتب رقم جوال صحيح، مثل 05xxxxxxxx');
       if (consent !== true) throw new Bad(400, 'نحتاج موافقتك على حفظ الاسم والرقم');
-      if (db.members.some((m) => m.phone === phone)) throw new Bad(409, 'هذا الرقم له جواز. اطلب من الكاشير يعرض لك كود الاستعادة');
+      if (db.members.some((m) => m.phone === phone)) throw new Bad(409, 'هذا الرقم له جواز. سجّل دخولك برمزك السري');
       let code; do code = Array.from({ length: 6 }, () => CODE[crypto.randomInt(CODE.length)]).join(''); while (db.members.some((m) => m.code === code));
-      const token = crypto.randomBytes(24).toString('base64url');
-      const m = { id: crypto.randomUUID(), code, name, phone, token: sha(token), marketing: marketing === true, createdAt: Date.now(), round: 1, stamps: {}, rewards: [], subs: [] };
-      db.members.push(m); commit(); return { token, member: view(m) };
+      const m = { id: crypto.randomUUID(), code, name, phone, tokens: [], marketing: marketing === true, createdAt: Date.now(), round: 1, stamps: {}, rewards: [], subs: [] };
+      setPin(m, pin); const token = issue(m); db.members.push(m); commit(); return { token, member: view(m) };
     },
-    byToken(t) { const h = typeof t === 'string' && t ? sha(t) : null; return (h && db.members.find((m) => m.token === h)) || null; },
+    login({ phone, pin }) {
+      phone = cleanPhone(phone); if (!phone) throw new Bad(400, 'اكتب رقم جوال صحيح، مثل 05xxxxxxxx');
+      const now = Date.now(), t = (tries.get(phone) || []).filter((x) => now - x < 15 * 60e3);
+      if (t.length >= 5) throw new Bad(429, 'محاولات كثيرة. انتظر 15 دقيقة أو راجع الكاشير');
+      const m = db.members.find((x) => x.phone === phone);
+      const h = Buffer.from(pinHash(latin(pin), m?.pin?.salt || 'x'), 'hex'), ok = m?.pin && crypto.timingSafeEqual(h, Buffer.from(m.pin.hash, 'hex'));
+      if (!ok) { if (tries.size > 5000) tries.clear(); tries.set(phone, [...t, now]); throw new Bad(401, 'الرقم أو الرمز السري غير صحيح. نسيته؟ راجع الكاشير'); }
+      tries.delete(phone); const token = issue(m); commit(); return { token, member: view(m) };
+    },
+    changePin(m, pin) { setPin(m, pin); commit(); },
+    logout(m, t) { m.tokens = m.tokens.filter((x) => x !== sha(t)); commit(); },
+    byToken(t) { const h = typeof t === 'string' && t ? sha(t) : null; return (h && db.members.find((m) => m.tokens.includes(h))) || null; },
     find(q) {
       const c = String(q ?? '').trim().toUpperCase().replace(/^DNR:/, ''); const p = cleanPhone(q);
       const m = db.members.find((x) => x.code === c) || (p && db.members.find((x) => x.phone === p));
       if (!m) throw new Bad(404, 'ما لقينا جوازًا بهذا الكود أو الرقم'); return m;
     },
-    recover(m) { const token = crypto.randomBytes(24).toString('base64url'); m.token = sha(token); commit(); return token; },
+    recover(m) { m.tokens = []; delete m.pin; tries.delete(m.phone); const token = issue(m); commit(); return token; },
     remove(m) {
       if (liveSubs(m).length || liveRewards(m).length) throw new Bad(409, 'عندك رصيد أو مكافأة. استخدمها أولًا أو راجع الكاشير');
       db.members = db.members.filter((x) => x !== m); for (const l of db.ledger) if (l.m === m.id) delete l.before; commit();

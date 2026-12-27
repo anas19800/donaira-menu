@@ -167,12 +167,18 @@ async function clubRoutes(q, res, p, u) {
   const send = (body, code = 200) => { json(res, code, body); return true; };
   const body = async () => { need(q.method === 'POST', 405, 'استخدم POST'); need(String(q.headers['content-type']).startsWith('application/json'), 415, 'صيغة غير مدعومة'); return readBody(q); };
   if (p.startsWith('/api/club/')) {
+    // كوكي من الخادم، لأن سفاري يمسح تخزين الصفحات التي لا تُزار لأيام
+    const keep = (t) => res.setHeader('set-cookie', `dnr_club=${t}; Path=${BASE}; Max-Age=${t ? 34560000 : 0}; HttpOnly; SameSite=Strict${PROD ? '; Secure' : ''}`);
     if (GET && p === '/api/club/info') return send(club.publicInfo());
-    if (p === '/api/club/join') { need(!limited('cj' + ipOf(q), 15, 10 * 60e3), 429, 'محاولات كثيرة، انتظر قليلًا'); return send(club.join(await body())); }
+    if (p === '/api/club/join') { need(!limited('cj' + ipOf(q), 15, 10 * 60e3), 429, 'محاولات كثيرة، انتظر قليلًا'); const r = club.join(await body()); keep(r.token); return send(r); }
+    if (p === '/api/club/login') { need(!limited('cl' + ipOf(q), 30, 15 * 60e3), 429, 'محاولات كثيرة، انتظر قليلًا'); const r = club.login(await body()); keep(r.token); return send(r); }
     need(!limited('cm' + ipOf(q), 240, 60e3), 429, 'محاولات كثيرة، انتظر دقيقة');
-    const m = club.byToken(q.headers['x-member']); need(m, 401, 'الجواز غير موجود على هذا الجوال');
-    if (GET && p === '/api/club/me') return send(club.view(m));
-    if (p === '/api/club/delete') { await body(); club.remove(m); return send({ ok: true }); }
+    const mine = [q.headers['x-member'], /(?:^|;\s*)dnr_club=([\w-]+)/.exec(q.headers.cookie || '')?.[1]].filter(Boolean), tok = mine.find((t) => club.byToken(t));
+    const m = tok && club.byToken(tok); need(m, 401, 'الجواز غير موجود على هذا الجوال');
+    if (GET && p === '/api/club/me') { keep(tok); return send(club.view(m)); }
+    if (p === '/api/club/pin') { club.changePin(m, (await body()).pin); return send(club.view(m)); }
+    if (p === '/api/club/logout') { await body(); for (const t of mine) club.logout(m, t); keep(''); return send({ ok: true }); }
+    if (p === '/api/club/delete') { await body(); club.remove(m); keep(''); return send({ ok: true }); }
   }
   if (p.startsWith('/api/cashier/')) {
     need(isStaff(q), 401, 'سجّل الدخول'); const b = await body(), m = club.find(b.q), by = 'الكاشير';
