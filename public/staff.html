@@ -13,7 +13,7 @@ input{width:150px;text-align:center;color:#2a0a10;background:#fff}button{backgro
 .o{background:var(--card);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .o.ready{background:#4b3506}.o.call{background:var(--red)}.o.done{opacity:.6}
 .n{font-size:60px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}.top{display:flex;justify-content:space-between;align-items:flex-start}.t{color:var(--mut)}.call .t{color:#fff}
-.s{font-weight:600;min-height:26px}.b{display:flex;gap:8px}.b button{flex:1}.x{flex:0 0 auto!important}
+.s{font-weight:600;min-height:26px}.b{display:flex;flex-wrap:wrap;gap:8px}.b button{flex:1}.x{flex:0 0 auto!important}
 #empty{padding:60px 20px;text-align:center;color:var(--mut)}#login{max-width:340px;margin:16vh auto;padding:20px;text-align:center}#login input,#login button{width:100%;margin-top:12px}
 #msg{padding:10px 18px;background:var(--yel);color:#2a0a10;font-weight:700}
 #qr{border:0;border-radius:24px;padding:22px;text-align:center;color:#2a0a10;width:min(92vw,440px)}#qr::backdrop{background:#000c}#qr svg{width:100%;height:auto;display:block}#qr b{font-size:54px;line-height:1.1;display:block}#qr p{margin:4px 0 12px;font-size:19px;font-weight:600}#qr button{width:100%}
@@ -29,17 +29,20 @@ async function post(u,b){try{const r=await fetch('api/staff/'+u,{method:'POST',h
 const login=()=>{es?.close();$('app').hidden=true;$('login').hidden=false;$('pin').focus()};
 function state(o){const w=o.readyAt?Date.now()-o.readyAt:0;
  if(o.status==='done')return['done','تم الاستلام'];
- if(o.status==='waiting')return['',!o.devices?'بدون جوال، ناده بصوت':o.push?'الرنين مفعّل':o.open?'الصفحة مفتوحة عنده':'الصفحة مغلقة، قد لا يرن'];
+ if(o.status==='waiting')return['',!o.devices?'بدون جوال، ناده بصوت':o.push?'الرنين مفعّل':o.phones.length?'ينتظر واتساب':o.open?'الصفحة مفتوحة عنده':'الصفحة مغلقة، قد لا يرن'];
  if(o.coming)return['ready','الزبون جاي'];if(o.delivered)return['ready','وصله التنبيه'];
+ if(o.wa)return['ready','فتحنا واتساب، تأكد إنك أرسلت'];if(o.phones.length&&!o.push)return['ready call','أرسل له واتساب'];
  if(!o.devices||w>15000)return['ready call','ناده بصوت'];return['ready','نرسل التنبيه…']}
 function btn(t,c,f){const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=async()=>{b.disabled=true;await f();b.disabled=false};return b}
+// يفتح محادثة الزبون والرسالة مكتوبة، ويبقى على الموظف زر الإرسال
+function wa(o){window.open('https://wa.me/'+o.phones[0]+'?text='+encodeURIComponent('طلبك رقم '+o.no+' جاهز 🚀\nتفضل عند الكاونتر في دونيرا، بالعافية!'),'donaira_wa');return post('wa',{id:o.id})}
 let qno='',qt;function openQR(no){qno=no;$('qn').textContent=no;$('qs').innerHTML=QR.svg('https://www.donaira.com/ring/?n='+no);if(!$('qr').open)$('qr').showModal();clearTimeout(qt);qt=setTimeout(()=>$('qr').close(),60000)}
 $('qc').onclick=()=>$('qr').close();$('qr').onclick=e=>{if(e.target===$('qr'))$('qr').close()};
 function draw(){if($('qr').open&&list.some(o=>o.no===qno&&o.status!=='done'&&o.devices)){$('qr').close();msg('تم، جوال الزبون مربوط بالطلب '+qno)}const g=$('grid');g.replaceChildren(...list.map(o=>{const[c,s]=state(o),d=document.createElement('article');d.className='o '+c;
  const top=document.createElement('div');top.className='top';const n=document.createElement('div');n.className='n';n.textContent=o.no;const t=document.createElement('div');t.className='t';const m=Math.floor((Date.now()-o.createdAt)/6e4);t.textContent=m<1?'الآن':m+' د';top.append(n,t);
  const st=document.createElement('div');st.className='s';st.textContent=s;const b=document.createElement('div');b.className='b';
- if(o.status==='waiting')b.append(btn('جاهز','',()=>post('ready',{id:o.id})),btn('كود','ghost x',async()=>openQR(o.no)),btn('حذف','ghost x',()=>post('remove',{id:o.id})));
- else if(o.status==='ready')b.append(btn('استلم','',()=>post('done',{id:o.id})),btn('رن ثانية','ghost',()=>post('ready',{id:o.id})));
+ if(o.status==='waiting')b.append(btn(o.phones.length&&!o.push?'جاهز + واتساب':'جاهز','',()=>{const w=o.phones.length&&!o.push;const r=post('ready',{id:o.id});return w?Promise.all([r,wa(o)]).then(()=>post('wa',{id:o.id})):r}),btn('كود','ghost x',async()=>openQR(o.no)),btn('حذف','ghost x',()=>post('remove',{id:o.id})));
+ else if(o.status==='ready')b.append(btn('استلم','',()=>post('done',{id:o.id})),btn('رن ثانية','ghost',()=>post('ready',{id:o.id})),...(o.phones.length?[btn('واتساب','ghost',()=>wa(o))]:[]));
  else b.append(btn('تراجع','ghost',()=>post('undo',{id:o.id})));d.append(top,st,b);return d}));$('empty').hidden=!!list.length}
 function live(){es?.close();es=new EventSource('api/staff/live');es.onmessage=e=>{list=JSON.parse(e.data);$('login').hidden=true;$('app').hidden=false;if(off){off=false;msg('')}draw()};
  es.onerror=async()=>{if(es.readyState===2){const r=await fetch('api/staff/live',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>null);if(r?.status===401)return login();setTimeout(live,3000)}off=true;msg('انقطع الاتصال، نحاول من جديد…',1)}}

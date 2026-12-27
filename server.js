@@ -54,11 +54,12 @@ const staffView = (o) => ({
   devices: o.devices.length, push: o.devices.some((d) => d.sub),
   open: o.devices.some((d) => custStreams.get(d.id)?.size), delivered: o.devices.some((d) => d.ackRing === o.rings && o.rings > 0),
   coming: o.devices.some((d) => d.coming),
+  phones: o.status === 'done' ? [] : [...new Set(o.devices.map((d) => d.phone).filter(Boolean))], wa: o.waRing === o.rings && o.rings > 0,
 });
 const board = () => [...orders.values()].filter((o) => o.status !== 'done' || Date.now() - o.doneAt < 15 * 60e3)
   .sort((a, b) => a.createdAt - b.createdAt).map(staffView);
 function staffPing() { const b = board(); for (const r of staffStreams) sse(r, b); }
-const custView = (o, d) => ({ no: o.no, status: o.status, rings: o.rings, coming: !!d.coming, push: !!d.sub, reviewUrl: REVIEW_URL });
+const custView = (o, d) => ({ no: o.no, status: o.status, rings: o.rings, coming: !!d.coming, push: !!d.sub, wa: !!d.phone, reviewUrl: REVIEW_URL });
 function custPing(o) { for (const d of o.devices) for (const r of custStreams.get(d.id) || []) sse(r, custView(o, d)); }
 function changed(o) { save(); custPing(o); staffPing(); }
 setInterval(() => {
@@ -67,6 +68,13 @@ setInterval(() => {
 }, 20e3).unref();
 
 /* ---------- المنطق ---------- */
+// رقم الجوال اختياري، ويُحذف فور استلام الطلب
+function cleanPhone(v) {
+  let s = String(v ?? '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[\s()-]/g, '').replace(/^00/, '+');
+  if (/^05\d{8}$/.test(s)) s = '+966' + s.slice(1); else if (/^5\d{8}$/.test(s)) s = '+966' + s; else if (/^966\d{9}$/.test(s)) s = '+' + s;
+  if (s.startsWith('+966')) return /^\+9665\d{8}$/.test(s) ? s.slice(1) : null;
+  return /^\+[1-9]\d{8,14}$/.test(s) ? s.slice(1) : null;
+}
 const active = (no) => [...orders.values()].find((o) => o.no === no && o.status !== 'done');
 function openOrder(no) {
   let o = active(no);
@@ -170,12 +178,17 @@ const server = http.createServer(async (q, res) => {
       o.devices.push(d); changed(o);
       return json(res, 200, { device: d.id });
     }
-    if (p === '/api/subscribe' || p === '/api/ack' || p === '/api/coming') {
+    if (p === '/api/subscribe' || p === '/api/ack' || p === '/api/coming' || p === '/api/phone') {
       const f = findDevice(b.device);
       if (!f) return json(res, 404, { error: 'انتهى الطلب' });
       if (p === '/api/subscribe') {
         if (!push.validSub(b.sub)) return json(res, 400, { error: 'اشتراك غير صالح' });
         f.d.sub = { endpoint: b.sub.endpoint, keys: { p256dh: b.sub.keys.p256dh, auth: b.sub.keys.auth } };
+      } else if (p === '/api/phone') {
+        if (f.o.status === 'done') return json(res, 409, { error: 'الطلب مُستلم' });
+        const n = cleanPhone(b.phone);
+        if (!n) return json(res, 400, { error: 'اكتب رقم جوال صحيح، مثل 05xxxxxxxx' });
+        f.d.phone = n;
       } else if (p === '/api/ack') {
         if (Number.isInteger(b.ring) && b.ring <= f.o.rings) f.d.ackRing = Math.max(f.d.ackRing, b.ring);
       } else if (f.o.status === 'ready') f.d.coming = true;
@@ -199,7 +212,8 @@ const server = http.createServer(async (q, res) => {
       const o = orders.get(b.id);
       if (!o) return json(res, 404, { error: 'الطلب غير موجود' });
       if (p === '/api/staff/ready') { if (o.status === 'done') return json(res, 409, { error: 'الطلب مُستلم' }); await ring(o); }
-      else if (p === '/api/staff/done') { o.status = 'done'; o.doneAt = Date.now(); changed(o); }
+      else if (p === '/api/staff/done') { o.status = 'done'; o.doneAt = Date.now(); for (const d of o.devices) delete d.phone; changed(o); }
+      else if (p === '/api/staff/wa') { if (o.status === 'ready') { o.waRing = o.rings; changed(o); } }
       else if (p === '/api/staff/undo') {
         if (active(o.no)) return json(res, 409, { error: 'يوجد طلب مفتوح بنفس الرقم' });
         o.status = o.rings ? 'ready' : 'waiting'; delete o.doneAt; changed(o);

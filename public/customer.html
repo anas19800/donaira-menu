@@ -25,7 +25,8 @@ button:disabled{opacity:.6}:focus-visible{outline:4px solid #fff;outline-offset:
 <main>
 <form id="join"><h1 id="h">تمشّى، وجوالك يرن أول ما يجهز طلبك</h1><label for="no" id="lb">رقم الطلب من الفاتورة</label>
 <input id="no" inputmode="numeric" autocomplete="off" maxlength="6" required><button id="go">فعّل الرنين</button><p class="err" id="err" role="alert"></p></form>
-<section id="wait" hidden class="c"><p style="margin:0">طلبك رقم</p><div class="no" data-no></div><h1>نجهزه لك الآن</h1><p class="tip" id="tip"></p><button id="test" class="link">جرّب صوت الرنين</button></section>
+<section id="wait" hidden class="c"><p style="margin:0">طلبك رقم</p><div class="no" data-no></div><h1>نجهزه لك الآن</h1><p class="tip" id="tip"></p><button id="allow" hidden>اسمح بالإشعارات ليرن والجوال مقفل</button>
+<form id="wa" hidden><label for="ph" style="margin-top:22px">تبغى ننبهك والجوال مقفل؟ نرسل لك واتساب</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="05xxxxxxxx" dir="ltr" required style="font-size:26px;letter-spacing:.02em"><button>نبهني بالواتساب</button><p class="err" id="we" role="alert"></p><p style="font-size:14px;margin:0">نستخدم رقمك لهذا الطلب فقط، ونحذفه بعد الاستلام.</p></form><button id="test" class="link">جرّب صوت الرنين</button></section>
 <section id="rdy" hidden class="c" aria-live="assertive"><p style="margin:0">طلبك رقم</p><div class="no" data-no id="big"></div><h1>جاهز! تفضل عند الكاونتر</h1><button id="coming">أنا جاي</button></section>
 <section id="done" hidden class="c"><h1>بالعافية!</h1><p>كيف كانت تجربتك في دونيرا؟ رأيك يهمنا، أيًا كان.</p><a class="btn" id="review" target="_blank" rel="noopener">اكتب رأيك على خرائط جوجل</a><button class="link" id="again">عندي طلب ثاني</button></section>
 </main>
@@ -41,7 +42,9 @@ function stopRing(){clearInterval(loop);loop=null;$('big').classList.remove('sha
 function startRing(){stopRing();let n=0;const f=()=>{chime();navigator.vibrate?.([500,200,500]);if(++n>=20)stopRing()};$('big').classList.add('shake');f();loop=setInterval(f,1500)}
 async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&device){if(cur?.status==='waiting')awake();if(ctx?.state!=='running')ctx?.resume();if(!es||es.readyState===2)live()}});
-function tip(){$('tip').textContent=pushOn?'الرنين مفعّل. تقدر تقفل الجوال وتتمشى.':'خلّ هذه الصفحة مفتوحة والصوت مرفوع، ونبقي الشاشة مضاءة لك.'}
+let settled=true;const canPush='Notification'in window&&'PushManager'in window&&'serviceWorker'in navigator;
+function tip(){const w=cur?.wa;$('tip').textContent=pushOn?'الرنين مفعّل. تقدر تقفل الجوال وتتمشى.':w?'تمام، نرسل لك واتساب أول ما يجهز طلبك. وإذا بقيت الصفحة مفتوحة ترن أيضًا.':!settled?'نفعّل الرنين على جوالك…':'خلّ هذه الصفحة مفتوحة والصوت مرفوع، ونبقي الشاشة مضاءة لك.';
+ $('allow').hidden=pushOn||!settled||!canPush||Notification.permission!=='default';$('wa').hidden=pushOn||w||!settled}
 const prefill=()=>{if(scanned){$('no').value=scanned;$('lb').textContent='طلبك رقم';scanned=''}};
 function render(s){if(scanned){if(s.no!==scanned||s.status==='done')return reset();scanned=''}cur=s;pushOn=s.push;document.querySelectorAll('[data-no]').forEach(e=>e.textContent=s.no);$('review').href=s.reviewUrl;tip();
  if(s.status==='waiting'){last=0;show('wait')}
@@ -57,7 +60,11 @@ async function subscribe(perm){try{if(await perm!=='granted'||!('PushManager'in 
 $('no').oninput=e=>e.target.value=e.target.value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g,'');
 $('join').onsubmit=async e=>{e.preventDefault();audio();awake();$('go').disabled=true;$('err').textContent='';
  const perm='Notification'in window?Notification.requestPermission().catch(()=>'denied'):Promise.resolve('denied');
- try{device=(await post('api/join',{no:$('no').value})).device;store.set(device);live();subscribe(perm)}catch(x){$('err').textContent=x.shown?x.message:'لا يوجد اتصال بالإنترنت'}$('go').disabled=false};
+ try{device=(await post('api/join',{no:$('no').value})).device;store.set(device);settled=false;live();trySub(perm)}catch(x){$('err').textContent=x.shown?x.message:'لا يوجد اتصال بالإنترنت'}$('go').disabled=false};
+// بعض الجوالات (مثل هواوي بلا خدمات قوقل) لا ترد على طلب الاشتراك، فلا ننتظرها أكثر من 8 ثوانٍ بعد قرار الزبون
+async function trySub(perm){settled=false;tip();await perm;await Promise.race([subscribe(perm),new Promise(r=>setTimeout(r,8000))]);settled=true;tip()}
+$('allow').onclick=()=>trySub(Notification.requestPermission().catch(()=>'denied'));
+$('wa').onsubmit=async e=>{e.preventDefault();$('we').textContent='';try{await post('api/phone',{device,phone:$('ph').value});$('ph').value=''}catch(x){$('we').textContent=x.shown?x.message:'لا يوجد اتصال بالإنترنت'}};
 $('test').onclick=()=>{audio();chime();navigator.vibrate?.(400)};
 $('coming').onclick=()=>{stopRing();$('coming').disabled=true;post('api/coming',{device}).catch(()=>{$('coming').disabled=false})};
 $('again').onclick=reset;document.addEventListener('pointerdown',()=>{if(cur)audio()});

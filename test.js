@@ -18,8 +18,12 @@ const d=(await post('join',{no:'0057'})).j.device;let b=await first('staff/live'
 assert.equal((await post('subscribe',{device:d,sub:{...sub,endpoint:'https://evil.com'}})).s,400);assert.equal((await post('coming',{device:d})).s,200);assert.equal((await first('staff/live'))[0].coming,false);
 await post('staff/ready',{id:b[0].id});assert.equal((await first('live?d='+d)).status,'ready');await post('ack',{device:d,ring:1});await post('coming',{device:d});b=await first('staff/live');assert(b[0].delivered&&b[0].coming);
 await post('staff/ready',{id:b[0].id});b=await first('staff/live');assert(!b[0].delivered,'الرنة الثانية تحتاج تأكيداً جديداً');
+for(const x of['123','0412345678','+96641234567','<b>'])assert.equal((await post('phone',{device:d,phone:x})).s,400,x);
+for(const[x,y]of[['0551234567','966551234567'],['٠٥٥١٢٣٤٥٦٧','966551234567'],['+966 55 123 4567','966551234567'],['00201001234567','201001234567']]){assert.equal((await post('phone',{device:d,phone:x})).s,200);assert.deepEqual((await first('staff/live'))[0].phones,[y])}
+{const cv=await first('live?d='+d);assert(cv.wa&&!JSON.stringify(cv).includes('201001234567'))}
 p.kill('SIGTERM');await new Promise(r=>p.once('exit',r));p=await boot();assert.equal((await first('live?d='+d)).rings,2,'الطلب يبقى بعد إعادة التشغيل');
-await post('staff/done',{id:b[0].id});const n=(await post('join',{no:'57'})).j.device;assert.equal((await first('live?d='+n)).status,'waiting','نفس الرقم لاحقاً طلب جديد');assert.equal((await post('staff/undo',{id:b[0].id})).s,409);
+await post('staff/done',{id:b[0].id});assert(!JSON.stringify(await first('staff/live')).includes('201001234567'));await new Promise(r=>setTimeout(r,500));assert(!fs.readFileSync(path.join(dir,'orders.json'),'utf8').includes('201001234567'),'الرقم يُحذف بعد الاستلام');
+const n=(await post('join',{no:'57'})).j.device;assert.equal((await first('live?d='+n)).status,'waiting','نفس الرقم لاحقاً طلب جديد');assert.equal((await post('staff/undo',{id:b[0].id})).s,409);
 assert.equal(await first('live?d=xxx'),404);assert.equal((await fetch(U+'..%2fserver.js')).status,404);
 for(let i=0;i<6;i++)await post('staff/login',{pin:'9'});assert.equal((await post('staff/login',{pin:'123456'})).s,429);
 console.log('كل الاختبارات نجحت')}finally{p.kill()}})().catch(e=>{console.error(e);process.exit(1)});
