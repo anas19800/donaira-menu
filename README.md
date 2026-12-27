@@ -20,3 +20,7 @@
 `WA_TOKEN` · `WA_PHONE_ID` · `WA_NUMBER` (مثل 9665xxxxxxxx) · `WA_APP_SECRET` · `WA_VERIFY_TOKEN` (كلمة تختارها)
 
 عنوان الـ Webhook في Meta: `https://www.donaira.com/ring/api/wa/webhook` والاشتراك في حقل `messages`.
+
+## النادي والإعدادات
+- `/ring/club` جواز الزبون · `/ring/cashier` الأختام والرصيد (رمز الموظفين) · `/ring/admin` الإعدادات (متغير `ADMIN_PIN`، 8 خانات فأكثر) · `/ring/api/docs` دليل ربط الكاشير
+- البيانات في `DATA_DIR/club.json` ونسخة يومية لآخر 14 يومًا على نفس الـ Volume

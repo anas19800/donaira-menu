@@ -7,7 +7,7 @@ const ikm=h(ua.computeSecret(as),auth,Buffer.concat([Buffer.from('WebPush: info\
 const p=Buffer.concat([d.update(m.subarray(86,-16)),d.final()]);assert.equal(p.subarray(0,-1).toString(),'طلبك جاهز');assert.equal(p.at(-1),2)}
 const v=push.generateKeys();{const t=/t=([^,]+)/.exec(push.vapidHeader(sub.endpoint,v,'mailto:a@b.c'))[1].split('.');const pub=Buffer.from(v.publicKey,'base64url');const k=crypto.createPublicKey({format:'jwk',key:{kty:'EC',crv:'P-256',x:pub.subarray(1,33).toString('base64url'),y:pub.subarray(33).toString('base64url')}});assert(crypto.verify('sha256',Buffer.from(t[0]+'.'+t[1]),{key:k,dsaEncoding:'ieee-p1363'},Buffer.from(t[2],'base64url')))}
 assert(push.validSub(sub));for(const e of['https://evil.com/x','http://fcm.googleapis.com/x','https://fcm.googleapis.com.evil.com/x','https://127.0.0.1/x'])assert(!push.validSub({...sub,endpoint:e}));
-const boot=(x={})=>new Promise(r=>{const p=spawn('node',['server.js'],{env:{...process.env,PORT:4111,STAFF_PIN:'123456',DATA_DIR:dir,NODE_ENV:'test',...x},stdio:['ignore','pipe','inherit']});p.stdout.once('data',()=>r(p))});
+const boot=(x={})=>new Promise(r=>{const p=spawn('node',['server.js'],{env:{...process.env,PORT:4111,STAFF_PIN:'123456',ADMIN_PIN:'admin-secret',DATA_DIR:dir,NODE_ENV:'test',...x},stdio:['ignore','pipe','inherit']});p.stdout.once('data',()=>r(p))});
 let ck='';const post=async(u,b,h={})=>{const r=await fetch(U+'api/'+u,{method:'POST',headers:{'content-type':'application/json',cookie:ck,...h},body:JSON.stringify(b)});return{s:r.status,j:await r.json(),c:r.headers.get('set-cookie')}};
 const first=async u=>{const a=new AbortController(),r=await fetch(U+'api/'+u,{headers:{cookie:ck},signal:a.signal});if(!r.ok){return r.status}const rd=r.body.getReader();const x=JSON.parse(Buffer.from((await rd.read()).value).toString().slice(6));a.abort();return x};
 // خادم Meta وهمي
@@ -23,6 +23,28 @@ let o=(await first('staff/live')).find(x=>x.no==='300');assert(o.auto&&!o.phones
 await hook({statuses:[{id:'wamid.2',status:'delivered'}]});o=(await first('staff/live')).find(x=>x.no==='300');assert(o.delivered);
 waOk=false;await post('staff/ready',{id:o.id});o=(await first('staff/live')).find(x=>x.no==='300');assert.deepEqual(o.phones,['966551112223'],'عند الفشل يرجع للزر اليدوي');waOk=true;
 await post('staff/done',{id:o.id});await new Promise(r=>setTimeout(r,500));assert(!fs.readFileSync(path.join(dir,'orders.json'),'utf8').includes('966551112223'))}
+async function clubTests(p){
+const cj=async(u,b,h={})=>{const r=await fetch(U+'api/'+u,{method:b===undefined?'GET':'POST',headers:{'content-type':'application/json',cookie:ck,...h},body:b&&JSON.stringify(b)});const x=await r.text();let j;try{j=JSON.parse(x)}catch{j=x}return{s:r.status,j,c:r.headers.get('set-cookie')}};
+assert.equal((await cj('club/join',{name:'سعد',phone:'0551112233',consent:true})).s,403,'مقفل افتراضيًا');
+assert.equal((await cj('admin/all')).s,401,'رمز الموظف لا يفتح الإعدادات');assert.equal((await cj('admin/login',{pin:'123456'})).s,401);
+const al=await cj('admin/login',{pin:'admin-secret'});const adm={cookie:ck+'; '+al.c.split(';')[0]};let all=(await cj('admin/all',undefined,adm)).j;
+const st=all.settings;st.passport.on=true;st.passport.until='2099-01-01';st.plans[0].on=true;st.plans[0].count=3;assert.equal((await cj('admin/settings',{...st,plans:[{...st.plans[0],price:-1}]},adm)).s,400);assert.equal((await cj('admin/settings',st,adm)).s,200);assert.equal((await cj('admin/settings',st)).s,401);
+assert.equal((await cj('club/join',{name:'سعد',phone:'0551112233'})).s,400,'الموافقة إلزامية');const J=(await cj('club/join',{name:'=سعد<b>',phone:'0551112233',consent:true})).j;assert.equal((await cj('club/join',{name:'غيره',phone:'0551112233',consent:true})).s,409);
+const mh={'x-member':J.token};assert.equal((await cj('club/me')).s,401);let m=(await cj('club/me',undefined,mh)).j;assert(!('phone'in m)&&m.stamps.length===5);const q=m.code;
+assert.equal((await cj('cashier/stamp',{q,key:'shami'},{cookie:''})).s,401);const cs=(u,b={})=>cj('cashier/'+u,{q,...b});
+assert.equal((await cs('stamp',{key:'shami'})).s,200);assert.equal((await cs('stamp',{key:'shami'})).s,409);assert.equal((await cs('stamp',{key:'egypt'})).s,200);assert.equal((await cs('stamp',{key:'greece'})).s,409,'حد اليوم');assert.equal((await cs('undo')).s,200);assert.equal((await cs('stamp',{key:'egypt'})).s,200,'التراجع يعيد الحق');
+const k=(await cj('admin/key',{name:'كاشير'},adm)).j;assert(!JSON.stringify(k.keys).includes(k.key));const kh={authorization:'Bearer '+k.key,cookie:''};assert.equal((await cj('v1/ping',undefined,{cookie:''})).s,401);assert.equal((await cj('v1/ping',undefined,kh)).s,200);assert.equal((await cj('admin/all',undefined,kh)).s,401);
+st.passport.perDay=10;await cj('admin/settings',st,adm);let o=(await cj('v1/orders',{number:'0720',external_id:'I1',member:'0551112233',items:[{name:'اسطنبولي — دجاج'},{sku:575684,name:'x'},{name:'برجر'}]},kh)).j;assert.deepEqual(o.stamps.map(x=>x.stamp+x.ok),['greecetrue','istanbultrue']);assert.equal(o.qr_url,'https://www.donaira.com/ring/?n=720');
+o=(await cj('v1/orders',{number:'720',external_id:'I1',member:q,items:[{sku:'575684'}]},kh)).j;assert.equal(o.stamps[0].ok,true);assert.equal(o.member.stamps.filter(x=>x.at).length,4,'الإعادة لا تكرر');
+assert.equal((await cj('v1/orders/720/ready',{},kh)).j.status,'ready');assert.equal((await cj('v1/orders/720/done',{},kh)).j.status,'done');assert.equal((await cj('v1/orders/720',undefined,kh)).s,404);
+assert.equal((await cj(`v1/members/${q}/stamps`,{key:'mexico'},kh)).s,400);m=(await cj(`v1/members/${q}/stamps`,{key:'mexico',external_id:'I2'},kh)).j.member;assert.equal(m.rewards.length,1);assert.equal(m.round,2);assert(m.stamps.every(x=>!x.at));
+assert.equal((await cs('reward')).s,200);assert.equal((await cs('reward')).s,409);
+assert.equal((await cs('sell',{key:'rocket',invoice:''})).s,400);assert.equal((await cs('sell',{key:'rocket',invoice:'900'})).s,200);assert.equal((await cs('sell',{key:'rocket',invoice:'900'})).s,409);
+assert.equal((await cj('club/delete',{},mh)).s,409,'لا حذف مع رصيد');assert.equal((await cj(`v1/members/${q}/use`,{external_id:'U1'},kh)).j.member.subs[0].left,2);assert.deepEqual([(await cj(`v1/members/${q}/use`,{external_id:'U1'},kh)).j].map(x=>[x.repeated,x.member.subs[0].left])[0],[true,2]);assert.equal((await cs('use')).s,409,'حبة في اليوم');
+p.kill('SIGTERM');await new Promise(r=>p.once('exit',r));p=await boot();m=(await cj('club/me',undefined,mh)).j;assert.equal(m.subs[0].left,2,'الرصيد يبقى بعد إعادة التشغيل');
+const rc=(await cs('recover')).j.url;assert.equal((await cj('club/me',undefined,mh)).s,401,'الجوال القديم يُقفل');assert.equal((await cj('club/me',undefined,{'x-member':rc.split('#t=')[1]})).s,200);
+all=(await cj('admin/all',undefined,adm)).j;assert.equal(all.stats.owed,2);assert.equal(all.stats.owedSar,200);assert.equal((await cj('admin/ledger.csv')).s,401);assert((await cj('admin/ledger.csv',undefined,adm)).j.includes('900'));
+await cj('admin/key/delete',{id:k.keys[0].id},adm);assert.equal((await cj('v1/ping',undefined,kh)).s,401);const f=fs.readFileSync(path.join(dir,'club.json'),'utf8');assert(!f.includes(k.key)&&!f.includes(J.token));return p}
 (async()=>{let p=await boot();try{
 assert.equal((await post('staff/add',{no:'1'})).s,401);assert.equal(await first('staff/live'),401);assert.equal((await post('staff/login',{pin:'000000'})).s,401);
 const l=await post('staff/login',{pin:'123456'});assert.equal(l.s,200);assert(/HttpOnly; SameSite=Strict/.test(l.c));ck=l.c.split(';')[0];
@@ -39,5 +61,6 @@ await post('staff/done',{id:b[0].id});assert(!JSON.stringify(await first('staff/
 const n=(await post('join',{no:'57'})).j.device;assert.equal((await first('live?d='+n)).status,'waiting','نفس الرقم لاحقاً طلب جديد');assert.equal((await post('staff/undo',{id:b[0].id})).s,409);
 assert.equal(await first('live?d=xxx'),404);assert.equal((await fetch(U+'..%2fserver.js')).status,404);
 assert.equal((await fetch(U+'api/wa/webhook')).status,404,'مغلق بلا إعداد');p.kill('SIGTERM');await new Promise(r=>p.once('exit',r));p=await boot(WA);await waTests();
+p=await clubTests(p);
 for(let i=0;i<6;i++)await post('staff/login',{pin:'9'});assert.equal((await post('staff/login',{pin:'123456'})).s,429);
 console.log('كل الاختبارات نجحت')}finally{p.kill();meta.close()}})().catch(e=>{console.error(e);process.exit(1)});

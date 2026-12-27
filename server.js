@@ -12,8 +12,10 @@ const PORT = +(E.PORT || 3000);
 const BASE = (E.BASE_PATH || '/ring').replace(/\/+$/, '');
 const DATA = E.DATA_DIR || path.join(__dirname, 'data');
 const PROD = E.NODE_ENV === 'production';
-const REVIEW_URL = E.REVIEW_URL || 'https://search.google.com/local/writereview?placeid=ChIJZ1RVmsHRwxURqVdRmdM_Nrw';
 const PIN = E.STAFF_PIN || '';
+const ADMIN = E.ADMIN_PIN || '';
+const ADMIN_OK = /^\S{8,64}$/.test(ADMIN) && ADMIN !== PIN;
+if (!ADMIN_OK) console.warn('ADMIN_PIN غير مضبوط (8 خانات فأكثر، ومختلف عن رمز الموظفين): لوحة الإعدادات مغلقة');
 const PIN_OK = /^\d{6,12}$/.test(PIN);
 if (!PIN_OK) console.warn('STAFF_PIN غير مضبوط (من 6 إلى 12 رقماً): دخول الموظفين مغلق');
 // مفاتيح الإشعارات تُولَّد مرة واحدة وتُحفظ على الـ Volume
@@ -24,6 +26,9 @@ const VAPID = JSON.parse(fs.readFileSync(KEYS, 'utf8'));
 const SUBJECT = E.VAPID_SUBJECT || 'mailto:donaira.ksa@gmail.com';
 // تغيير الرمز أو المفتاح يُخرج كل الأجهزة
 const SECRET = crypto.createHash('sha256').update(VAPID.privateKey + '|' + PIN).digest();
+
+/* ---------- النادي ---------- */
+const club = require('./club')(DATA, cleanPhone);
 
 /* ---------- التخزين ---------- */
 const FILE = path.join(DATA, 'orders.json');
@@ -60,7 +65,7 @@ const staffView = (o) => ({
 const board = () => [...orders.values()].filter((o) => o.status !== 'done' || Date.now() - o.doneAt < 15 * 60e3)
   .sort((a, b) => a.createdAt - b.createdAt).map(staffView);
 function staffPing() { const b = board(); for (const r of staffStreams) sse(r, b); }
-const custView = (o, d) => ({ no: o.no, status: o.status, rings: o.rings, coming: !!d.coming, push: !!d.sub, wa: !!d.phone, reviewUrl: REVIEW_URL, waLink: wa.on && o.status === 'waiting' && !d.phone ? wa.link(o.no, codeOf(d)) : null });
+const custView = (o, d) => ({ no: o.no, status: o.status, rings: o.rings, coming: !!d.coming, push: !!d.sub, wa: !!d.phone, club: club.S().passport.on || club.S().plans.some((p) => p.on), reviewUrl: club.S().ring.reviewUrl, waLink: wa.on && o.status === 'waiting' && !d.phone ? wa.link(o.no, codeOf(d)) : null });
 const codeOf = (d) => d.id.slice(0, 6);
 function custPing(o) { for (const d of o.devices) for (const r of custStreams.get(d.id) || []) sse(r, custView(o, d)); }
 function changed(o) { save(); custPing(o); staffPing(); }
@@ -91,7 +96,7 @@ function findDevice(id) {
 async function waAll(o) {
   if (!wa.on) return;
   await Promise.all(o.devices.filter((d) => d.waAuto && d.phone).map(async (d) => {
-    try { d.waMsg = { id: await wa.send(d.phone, `طلبك رقم ${o.no} جاهز 🚀\nتفضل عند الكاونتر في دونيرا، بالعافية!`), ring: o.rings }; d.waFail = false; }
+    try { d.waMsg = { id: await wa.send(d.phone, `طلبك رقم ${o.no} جاهز 🚀\n${club.S().ring.ready}`), ring: o.rings }; d.waFail = false; }
     catch (e) { d.waFail = true; console.warn('whatsapp failed:', e.message); }
   }));
 }
@@ -121,11 +126,15 @@ async function pushAll(o, msg) {
     } catch (e) { console.warn('push failed', e.message); }
   }));
 }
+async function finish(o) {
+  o.status = 'done'; o.doneAt = Date.now(); for (const d of o.devices) { delete d.phone; delete d.waAuto; delete d.waMsg; } changed(o);
+  await pushAll(o, { title: 'بالعافية! 🧡', body: 'كيف كانت تجربتك في دونيرا؟ اضغط وشاركنا رأيك', quiet: true });
+}
 async function ring(o) {
   o.status = 'ready'; o.readyAt ||= Date.now(); o.rings++;
   for (const d of o.devices) d.coming = false;
   changed(o);
-  await Promise.all([waAll(o), pushAll(o, { title: `طلبك رقم ${o.no} جاهز 🚀`, body: 'تفضل عند الكاونتر في دونيرا', ring: o.rings })]);
+  await Promise.all([waAll(o), pushAll(o, { title: `طلبك رقم ${o.no} جاهز 🚀`, body: club.S().ring.ready, ring: o.rings })]);
   changed(o);
 }
 
@@ -146,8 +155,78 @@ function isStaff(q) {
   return !!m && +m[1] > Date.now() && same(m[2], sign(m[1]));
 }
 
-const FILES = { '/': 'customer.html', '/staff': 'staff.html', '/sw.js': 'sw.js', '/qr.js': 'qr.js', '/icon.svg': 'icon.svg', '/icon-180.png': 'icon-180.png', '/icon-512.png': 'icon-512.png', '/logo-white.png': 'logo-white.png', '/logo-red.png': 'logo-red.png' };
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', json: 'application/json; charset=utf-8' };
+const adminSig = (exp) => crypto.createHmac('sha256', SECRET).update(`admin|${exp}|${ADMIN}`).digest('base64url');
+function isAdmin(q) {
+  if (!ADMIN_OK) return false;
+  const m = /(?:^|;\s*)ring_admin=(\d+)\.([\w-]+)/.exec(q.headers.cookie || '');
+  return !!m && +m[1] > Date.now() && same(m[2], adminSig(m[1]));
+}
+// مسارات النادي والإعدادات وواجهة الربط. ترجع true إذا عالجت الطلب
+async function clubRoutes(q, res, p, u) {
+  const GET = q.method === 'GET', need = (ok, code, msg) => { if (!ok) throw new club.Bad(code, msg); };
+  const send = (body, code = 200) => { json(res, code, body); return true; };
+  const body = async () => { need(q.method === 'POST', 405, 'استخدم POST'); need(String(q.headers['content-type']).startsWith('application/json'), 415, 'صيغة غير مدعومة'); return readBody(q); };
+  if (p.startsWith('/api/club/')) {
+    if (GET && p === '/api/club/info') return send(club.publicInfo());
+    if (p === '/api/club/join') { need(!limited('cj' + ipOf(q), 15, 10 * 60e3), 429, 'محاولات كثيرة، انتظر قليلًا'); return send(club.join(await body())); }
+    need(!limited('cm' + ipOf(q), 240, 60e3), 429, 'محاولات كثيرة، انتظر دقيقة');
+    const m = club.byToken(q.headers['x-member']); need(m, 401, 'الجواز غير موجود على هذا الجوال');
+    if (GET && p === '/api/club/me') return send(club.view(m));
+    if (p === '/api/club/delete') { await body(); club.remove(m); return send({ ok: true }); }
+  }
+  if (p.startsWith('/api/cashier/')) {
+    need(isStaff(q), 401, 'سجّل الدخول'); const b = await body(), m = club.find(b.q), by = 'الكاشير';
+    if (p === '/api/cashier/find') return send(club.view(m, true));
+    if (p === '/api/cashier/recover') return send({ url: `https://www.donaira.com${BASE}/club#t=${club.recover(m)}` });
+    const act = { '/api/cashier/stamp': () => club.stamp(m, b.key, by), '/api/cashier/reward': () => club.useReward(m, b.id, by), '/api/cashier/sell': () => club.sell(m, b.key, b.invoice, by), '/api/cashier/use': () => club.useSub(m, b.id, by), '/api/cashier/undo': () => club.undo(m) }[p];
+    if (act) { act(); return send(club.view(m, true)); }
+  }
+  if (p === '/api/admin/login') {
+    const b = await body(); need(ADMIN_OK, 503, 'رمز الإدارة ADMIN_PIN لم يُضبط بعد على Railway');
+    need(!limited('a' + ipOf(q), 6, 5 * 60e3) && !limited('a-all', 20, 5 * 60e3), 429, 'محاولات كثيرة، انتظر 5 دقائق');
+    need(same(String(b.pin ?? ''), ADMIN), 401, 'الرمز غير صحيح');
+    const exp = String(Date.now() + 12 * 36e5); json(res, 200, { ok: true }, { 'set-cookie': `ring_admin=${exp}.${adminSig(exp)}; Path=${BASE}; Max-Age=43200; HttpOnly; SameSite=Strict${PROD ? '; Secure' : ''}` }); return true;
+  }
+  if (p.startsWith('/api/admin/')) {
+    need(isAdmin(q), 401, 'سجّل الدخول');
+    const all = () => ({ settings: club.S(), stats: club.stats(), keys: club.keys(), whatsapp: wa.on });
+    if (GET && p === '/api/admin/all') return send(all());
+    if (GET && p === '/api/admin/ledger.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="donaira-club.csv"', 'cache-control': 'no-store' }); res.end(club.csv()); return true; }
+    const b = await body();
+    if (p === '/api/admin/settings') { club.settings(b); return send(all()); }
+    if (p === '/api/admin/key') return send({ key: club.addKey(b.name), ...all() });
+    if (p === '/api/admin/key/delete') { club.dropKey(b.id); return send(all()); }
+  }
+  if (p.startsWith('/api/v1/')) {
+    need(!limited('vf' + ipOf(q), 600, 60e3), 429, 'rate limit');
+    const k = club.auth(q.headers.authorization); need(k, 401, 'مفتاح الربط غير صحيح'); const by = 'API: ' + k.name; let r;
+    const ext = (b) => (b.external_id == null ? undefined : String(b.external_id).slice(0, 80));
+    if (GET && p === '/api/v1/ping') return send({ ok: true, name: k.name });
+    if (p === '/api/v1/orders') {
+      const b = await body(), no = String(b.number ?? '').replace(/^0+(?=\d)/, ''); need(/^\d{1,6}$/.test(no), 400, 'number: من 1 إلى 6 أرقام');
+      const items = Array.isArray(b.items) ? b.items.slice(0, 100).filter((i) => i && typeof i === 'object') : [];
+      const m = b.member ? club.find(b.member) : null; const o = openOrder(no); changed(o);
+      return send({ number: no, status: o.status, qr_url: `https://www.donaira.com${BASE}/?n=${no}`, stamps: m ? club.stampItems(m, items, by, ext(b)) : [], member: m ? club.view(m) : null });
+    }
+    if ((r = /^\/api\/v1\/orders\/(\d{1,6})(?:\/(ready|done))?$/.exec(p))) {
+      const o = active(r[1].replace(/^0+(?=\d)/, '')); need(o, 404, 'لا يوجد طلب مفتوح بهذا الرقم');
+      if (r[2]) { await body(); await (r[2] === 'ready' ? ring(o) : finish(o)); }
+      const s = staffView(o); return send({ number: o.no, status: o.status, linked_phones: s.devices, delivered: s.delivered, customer_coming: s.coming });
+    }
+    if ((r = /^\/api\/v1\/members\/([^/]{4,20})(?:\/(stamps|use|reward|subscriptions))?$/.exec(p))) {
+      let id; try { id = decodeURIComponent(r[1]); } catch { need(false, 400, 'كود غير صحيح'); }
+      const m = club.find(id); let out = {};
+      if (r[2]) { const b = await body(), x = ext(b); need(x, 400, 'external_id مطلوب لمنع تكرار العملية');
+        out = { stamps: () => club.stamp(m, b.key, by, x), use: () => club.useSub(m, b.subscription_id, by, x), reward: () => club.useReward(m, b.reward_id, by, x), subscriptions: () => club.sell(m, b.plan, b.invoice, by, x) }[r[2]](); }
+      return send({ ...out, member: club.view(m) });
+    }
+    need(false, 404, 'مسار غير موجود');
+  }
+  return false;
+}
+
+const FILES = { '/': 'customer.html', '/staff': 'staff.html', '/club': 'club.html', '/cashier': 'cashier.html', '/admin': 'admin.html', '/api/docs': 'docs.html', '/app.css': 'app.css', '/sw.js': 'sw.js', '/qr.js': 'qr.js', '/ui.js': 'ui.js', '/icon.svg': 'icon.svg', '/icon-180.png': 'icon-180.png', '/icon-512.png': 'icon-512.png', '/logo-white.png': 'logo-white.png', '/logo-red.png': 'logo-red.png' };
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', json: 'application/json; charset=utf-8' };
 const json = (res, code, body, h = {}) => { res.writeHead(code, { 'content-type': TYPES.json, 'cache-control': 'no-store', ...h }); res.end(JSON.stringify(body)); };
 function readRaw(q, max) {
   return new Promise((ok, no) => {
@@ -205,6 +284,7 @@ const server = http.createServer(async (q, res) => {
       if (!isStaff(q)) return json(res, 401, { error: 'سجّل الدخول' });
       return stream(q, res, staffStreams, board());
     }
+    if (await clubRoutes(q, res, p, u)) return;
     if (p === '/api/wa/webhook') {
       if (!wa.on) return json(res, 404, { error: 'غير موجود' });
       if (q.method === 'GET') {
@@ -266,7 +346,7 @@ const server = http.createServer(async (q, res) => {
       const o = orders.get(b.id);
       if (!o) return json(res, 404, { error: 'الطلب غير موجود' });
       if (p === '/api/staff/ready') { if (o.status === 'done') return json(res, 409, { error: 'الطلب مُستلم' }); await ring(o); }
-      else if (p === '/api/staff/done') { o.status = 'done'; o.doneAt = Date.now(); for (const d of o.devices) { delete d.phone; delete d.waAuto; delete d.waMsg; } changed(o); await pushAll(o, { title: 'بالعافية! 🧡', body: 'كيف كانت تجربتك في دونيرا؟ اضغط وشاركنا رأيك', quiet: true }); }
+      else if (p === '/api/staff/done') await finish(o);
       else if (p === '/api/staff/wa') { if (o.status === 'ready') { o.waRing = o.rings; changed(o); } }
       else if (p === '/api/staff/undo') {
         if (active(o.no)) return json(res, 409, { error: 'يوجد طلب مفتوح بنفس الرقم' });
@@ -277,6 +357,7 @@ const server = http.createServer(async (q, res) => {
     }
     return json(res, 404, { error: 'غير موجود' });
   } catch (e) {
+    if (e instanceof club.Bad) return void (res.headersSent || json(res, e.code, { error: e.message }));
     if (e.message !== 'json' && e.message !== 'big') console.error(e);
     if (!res.headersSent) json(res, e.message === 'json' ? 400 : 500, { error: 'تعذر تنفيذ الطلب' });
   }

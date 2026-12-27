@@ -37,7 +37,7 @@ button:disabled{opacity:.6}:focus-visible{outline:4px solid #fff;outline-offset:
 <a id="wl" class="btn" hidden target="_blank" rel="noopener">نبهني بالواتساب</a><p id="wn" hidden style="font-size:14px;margin:8px 0 0">يفتح واتساب والرسالة جاهزة، بس اضغط إرسال. ونحذف رقمك من نظامنا بعد الاستلام.</p>
 <form id="wa" hidden><label for="ph" style="margin-top:22px">تبغى ننبهك والجوال مقفل؟ نرسل لك واتساب</label><input id="ph" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="05xxxxxxxx" dir="ltr" required style="font-size:26px;letter-spacing:.02em"><button>نبهني بالواتساب</button><p class="err" id="we" role="alert"></p><p style="font-size:14px;margin:0">نستخدم رقمك لهذا الطلب فقط، ونحذفه بعد الاستلام.</p></form><details id="ios" class="opt" hidden><summary>أو فعّل إشعارات دونيرا على الآيفون</summary><ol><li>اضغط زر المشاركة في المتصفح</li><li>اختر «إضافة إلى الشاشة الرئيسية»</li><li>افتح أيقونة دونيرا من شاشتك</li><li>اضغط «اسمح بالإشعارات»</li></ol><p style="font-size:14px;margin:0 0 14px">التفعيل مرة واحدة. بعدها افتح دونيرا من الأيقونة في كل زيارة، ويرن جوالك وهو مقفل.</p></details><button id="test" class="link">جرّب صوت الرنين</button></section>
 <section id="rdy" hidden class="c" aria-live="assertive"><button id="coming">أنا جاي</button></section>
-<section id="done" hidden class="c"><p>كيف كانت تجربتك في دونيرا؟ رأيك يهمنا، أيًا كان.</p><a class="btn" id="review" target="_blank" rel="noopener">اكتب رأيك على خرائط جوجل</a><button class="link" id="again">عندي طلب ثاني</button></section>
+<section id="done" hidden class="c"><p>كيف كانت تجربتك في دونيرا؟ رأيك يهمنا، أيًا كان.</p><a class="btn" id="review" target="_blank" rel="noopener">اكتب رأيك على خرائط جوجل</a><a class="btn" id="club" hidden href="club" style="background:#fff">جواز دونيرا ومكافآتك</a><button class="link" id="again">عندي طلب ثاني</button></section>
 </main>
 <script>
 const $=i=>document.getElementById(i),KEY='donaira_ring';
@@ -58,7 +58,7 @@ let settled=true;const canPush='Notification'in window&&'PushManager'in window&&
 function tip(){const w=cur?.wa;$('tip').textContent=pushOn?'الرنين مفعّل. تقدر تقفل الجوال وتتمشى.':w?'تمام، نرسل لك واتساب أول ما يجهز طلبك. وإذا بقيت الصفحة مفتوحة ترن أيضًا.':!settled?'نفعّل الرنين على جوالك…':'خلّ هذه الصفحة مفتوحة والصوت مرفوع، ونبقي الشاشة مضاءة لك.';
  $('allow').hidden=pushOn||!settled||!canPush||Notification.permission!=='default';const L=cur?.waLink;$('wa').hidden=pushOn||w||!settled||!!L;$('wl').hidden=$('wn').hidden=pushOn||w||!settled||!L;if(L)$('wl').href=L;$('ios').hidden=!iosTab||pushOn||!settled}
 const prefill=()=>{if(scanned){$('no').value=scanned;$('lb').textContent='طلبك رقم';scanned=''}};
-function render(s){if(scanned){if(s.no!==scanned||s.status==='done')return reset();scanned=''}cur=s;pushOn=s.push;board(s);$('review').href=s.reviewUrl;tip();
+function render(s){if(scanned){if(s.no!==scanned||s.status==='done')return reset();scanned=''}cur=s;pushOn=s.push;board(s);$('review').href=s.reviewUrl;$('club').hidden=!s.club;tip();
  if(s.status==='waiting'){last=0;show('wait')}
  else if(s.status==='ready'){show('rdy');if(s.rings>last){last=s.rings;if(!s.coming){startRing();post('api/ack',{device,ring:s.rings}).catch(()=>{})}}$('coming').disabled=s.coming;$('coming').textContent=s.coming?'وصلهم إنك جاي':'أنا جاي'}
  else{stopRing();lock?.release?.().catch(()=>{});show('done')}}

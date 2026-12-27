@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Donaira API | دليل الربط</title><base href="../"><link rel="icon" href="icon-180.png"><link rel="stylesheet" href="app.css"></head><body><header class="top"><img src="logo-white.png" alt="دونيرا"></header><main>
+<h1>دليل ربط الكاشير</h1><p>العنوان الأساسي: <code>https://www.donaira.com/ring/api/v1</code><br>كل طلب يحمل المفتاح من لوحة الإعدادات، والمحتوى JSON:</p><pre>Authorization: Bearer dnr_...
+Content-Type: application/json</pre>
+<div class="card"><h2>1. طلب جديد من الفاتورة</h2><pre>POST /orders
+{
+  "number": "57",
+  "external_id": "INV-1057",
+  "member": "K7M2QX",
+  "items": [{ "sku": "575678", "name": "شامي — دجاج", "qty": 1 }]
+}</pre><p><code>member</code> اختياري: كود الجواز أو رقم الجوال. إذا أُرسل، تُختم الدول المطابقة للأصناف تلقائيًا. اطبع <code>qr_url</code> من الرد كـ QR أعلى الفاتورة، ويبقى كود الزكاة كما هو.</p></div>
+<div class="card"><h2>2. حالة الطلب</h2><pre>POST /orders/57/ready    {}   يرن جوال الزبون
+POST /orders/57/done     {}   تم الاستلام
+GET  /orders/57</pre></div>
+<div class="card"><h2>3. الجواز والاشتراك</h2><pre>GET  /members/K7M2QX
+POST /members/K7M2QX/stamps         { "key": "shami", "external_id": "INV-1057-s" }
+POST /members/K7M2QX/use            { "external_id": "INV-1058" }
+POST /members/K7M2QX/reward         { "external_id": "INV-1059" }
+POST /members/K7M2QX/subscriptions  { "plan": "rocket", "invoice": "1060", "external_id": "INV-1060" }</pre><p><code>external_id</code> إلزامي في هذه العمليات. إذا أعاد الكاشير نفس الرقم بعد انقطاع، لا تتكرر العملية ويرجع <code>"repeated": true</code>.</p></div>
+<div class="card"><h2>4. الردود</h2><table><tr><td><code>200</code></td><td>تم</td></tr><tr><td><code>400</code></td><td>بيانات ناقصة أو خاطئة</td></tr><tr><td><code>401</code></td><td>المفتاح غير صحيح أو ملغى</td></tr><tr><td><code>403</code></td><td>الميزة مقفلة من الإعدادات</td></tr><tr><td><code>404</code></td><td>الطلب أو الجواز غير موجود</td></tr><tr><td><code>409</code></td><td>غير مسموح الآن، مثل استلام نصيب اليوم مرتين</td></tr><tr><td><code>429</code></td><td>طلبات كثيرة، أعد المحاولة بعد دقيقة</td></tr></table><p>سبب الرفض يأتي بالعربية في <code>error</code>. للتجربة: <code>GET /ping</code></p></div></main></body></html>
